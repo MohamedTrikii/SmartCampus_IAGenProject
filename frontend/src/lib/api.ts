@@ -1,5 +1,7 @@
 // Client API unique : toutes les requêtes du frontend passent par ici (règle n°1 de l'architecture).
 // Le frontend ne parle qu'au backend /api/v1 : jamais au LLM ni à la base.
+import { chatHistory } from "./chatHistory";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 const SESSION_KEY = "smartcampus_session_id";
 const TOKEN_KEY = "smartcampus_token";
@@ -168,8 +170,9 @@ export async function login(email: string, password: string): Promise<void> {
 
 export const me = () => request<User>("/auth/me", {}, true);
 
-/** Déconnexion : on oublie le jeton ET la session (rattachée au compte) — un poste partagé ne garde rien. */
+/** Déconnexion : on oublie le jeton, la session (rattachée au compte) et l'historique local : un poste partagé ne garde rien. */
 export function logout() {
   auth.clear();
   window.localStorage.removeItem(SESSION_KEY);
+  chatHistory.clear();
 }
