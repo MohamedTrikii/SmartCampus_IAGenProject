@@ -170,6 +170,42 @@ export async function login(email: string, password: string): Promise<void> {
 
 export const me = () => request<User>("/auth/me", {}, true);
 
+// --- connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82) -------------
+export type OAuthProvider = { name: string; label: string };
+
+/** Fournisseurs configurés côté backend (liste vide si aucun : seuls email + mot de passe restent). */
+export const listOAuthProviders = () => request<OAuthProvider[]>("/auth/oauth/providers");
+
+/** Adresse où envoyer le navigateur : le backend redirige vers le fournisseur, puis vers /connexion/oauth. */
+export async function oauthStartUrl(provider: string): Promise<string> {
+  // la session visiteur est transmise : l'historique du chat est rattaché au compte
+  const sessionId = await getSessionId().catch(() => null);
+  const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : "";
+  return `${API_URL}/auth/oauth/${encodeURIComponent(provider)}/start${query}`;
+}
+
+const OAUTH_ERRORS: Record<string, string> = {
+  OAUTH_DENIED: "Connexion annulée.",
+  OAUTH_STATE_INVALID: "La connexion a expiré ou a été commencée dans un autre navigateur : réessayez.",
+  OAUTH_FAILED: "Le fournisseur n'a pas répondu correctement : réessayez plus tard.",
+  EMAIL_REQUIRED: "Ce compte ne nous donne pas d'adresse email : autorisez l'accès à l'email ou créez un compte.",
+  EMAIL_ALREADY_USED:
+    "Un compte existe déjà avec cet email : connectez-vous avec votre mot de passe (ce fournisseur ne certifie pas l'email).",
+  ACCOUNT_DISABLED: "Ce compte est désactivé.",
+};
+
+/** Lit le fragment #token=… ou #error=… renvoyé par le backend ; garde le jeton si présent. */
+export function completeOAuth(fragment: string): { ok: true } | { ok: false; message: string } {
+  const params = new URLSearchParams(fragment.replace(/^#/, ""));
+  const token = params.get("token");
+  if (token) {
+    auth.setToken(token);
+    return { ok: true };
+  }
+  const code = params.get("error") ?? "OAUTH_FAILED";
+  return { ok: false, message: OAUTH_ERRORS[code] ?? OAUTH_ERRORS.OAUTH_FAILED };
+}
+
 /** Déconnexion : on oublie le jeton, la session (rattachée au compte) et l'historique local : un poste partagé ne garde rien. */
 export function logout() {
   auth.clear();

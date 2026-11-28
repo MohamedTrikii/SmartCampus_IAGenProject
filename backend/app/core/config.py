@@ -28,6 +28,21 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82). Un fournisseur n'apparaît que si son
+    # identifiant ET son secret sont renseignés. URL de retour à déclarer chez le fournisseur :
+    #   {PUBLIC_API_URL}/api/v1/auth/oauth/<fournisseur>/callback
+    public_api_url: str = "http://localhost:8000"
+    frontend_url: str = "http://localhost:3000"
+    oauth_google_client_id: str = ""
+    oauth_google_client_secret: str = ""
+    oauth_microsoft_client_id: str = ""
+    oauth_microsoft_client_secret: str = ""
+    oauth_microsoft_tenant: str = "common"  # common = comptes personnels et professionnels
+    oauth_facebook_client_id: str = ""
+    oauth_facebook_client_secret: str = ""
+    oauth_linkedin_client_id: str = ""
+    oauth_linkedin_client_secret: str = ""
+
     # Synchronisation automatique du catalogue depuis les sites officiels
     sync_sites: str = "IIT,ISB,ISA,2I2S,NAU"
     sync_interval_hours: int = 24

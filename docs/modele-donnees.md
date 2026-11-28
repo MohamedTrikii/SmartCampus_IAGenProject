@@ -25,7 +25,7 @@ classDiagram
     class User {
       UUID id
       email (unique)
-      password_hash
+      password_hash (nullable : connexion sociale)
       full_name
       role : UserRole
       is_active
@@ -40,6 +40,14 @@ classDiagram
       direction
       admin
     }
+    class UserIdentity {
+      int id
+      provider (google, microsoft, facebook, linkedin)
+      subject
+      email
+      last_login_at
+    }
+    User "1" *-- "*" UserIdentity : comptes externes (SA-82)
     class VisitorSession {
       UUID id
       user_id (nullable)
@@ -250,6 +258,7 @@ Règles d'intégrité notables :
 - un seul tarif par (formation, année universitaire, type de frais) (`uq_program_fees_program_year_type`) ;
 - `programs.duration_years` est **nullable** : une durée non écrite sur le site officiel n'est jamais inventée ;
 - les statuts ne changent que via `app/domain/workflow.py::change_status()`, qui écrit dans `status_history`.
+- un compte externe est unique par (fournisseur, identifiant) (`uq_user_identities_provider_subject`) ;
 - une remise est comprise entre 0 (exclu) et 100 % (`discount_percent_range`).
 
 ## Règles métier (SA-83)

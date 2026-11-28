@@ -64,3 +64,12 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .history li button.active { font-weight: 700; }
 .history li .muted { font-size: 0.75rem; white-space: nowrap; }
 .history-bar > button.link { margin-inline-start: auto; padding: 8px 0; white-space: nowrap; }
+
+/* --- connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82) --- */
+.social { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.social-btn { padding: 10px 14px; border-radius: 10px; border: 1px solid #d1d5db; background: var(--panel); font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+.social-btn:disabled { opacity: 0.6; cursor: default; }
+.social-btn.facebook { background: #1877f2; border-color: #1877f2; color: #fff; }
+.social-btn.linkedin { background: #0a66c2; border-color: #0a66c2; color: #fff; }
+.separator { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+.separator::before, .separator::after { content: ""; flex: 1; border-top: 1px solid #e5e7eb; }
