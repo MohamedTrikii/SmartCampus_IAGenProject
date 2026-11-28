@@ -40,9 +40,9 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND` |
 | 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED` |
-| 422 | `VALIDATION_ERROR` |
+| 422 | `VALIDATION_ERROR`, `INVALID_RULE` |
 | 503 | `LLM_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
@@ -103,6 +103,20 @@ Règles de visibilité :
 - Avec un JWT sans session, `POST /chat/messages` crée automatiquement une session rattachée au compte.
 - Une session déjà rattachée à un **autre** compte est refusée (403).
 - Rétention : les sessions anonymes expirées sont purgées chaque jour (voir `docs/architecture.md` §6).
+
+### Règles métier (SA-83)
+Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
+[`regles-metier.md`](regles-metier.md).
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/rules?kind=eligibility&institution=IIT&active_only=true` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb` | règles (filtres facultatifs) |
+| POST | `/rules` | 🔒 idem* | `{"kind" (eligibility, discount, required_info), "name", "institution_code"?, "program_level"?, "program_code"?, "field", "operator"?, "value"?, "discount_percent"?, "fee_type"?, "question"?, "message"?, "priority"?, "is_active"?}` → `201 RuleOut` · 422 `INVALID_RULE` |
+| PUT | `/rules/{id}` | 🔒 idem* | remplace la règle · 404 `RULE_NOT_FOUND` |
+| DELETE | `/rules/{id}` | 🔒 idem* | → `204` |
+| POST | `/orientation/evaluate` | 🌐 | `{"profile": {"bac_section","bac_average","math_grade","bac_year","current_level","interests","city","payment_mode" (full, installments)} (tout facultatif), "program_codes"?, "institution_code"?, "program_level"?}` → `{"questions": [{"field","question","priority"}], "programs": [{"code","status" (eligible, non_eligible, a_completer),"reasons","missing_fields","fees": [{"amount","discount_percent","final_amount",…}],"possible_discounts"}], "disclaimer"}` · **pré-orientation indicative**, jamais une décision |
+
+\* un responsable académique ne gère que les règles de son établissement (403 `OUT_OF_SCOPE`, y compris pour une règle générale).
 
 ## Sprints suivants — routes réservées (ne pas réutiliser ces chemins)
 
