@@ -151,3 +151,10 @@ sequenceDiagram
   pour un rapport sans suppression).
 - Une session rattachée à un compte (inscription ou connexion) n'est **jamais** purgée : l'historique
   appartient alors au candidat identifié et suit son compte sur tous ses appareils.
+- **Historique dans le navigateur (SA-81)** : le frontend garde aussi une copie des discussions dans le
+  `localStorage` (`smartcampus_chat_history`, 20 conversations et 100 messages au plus, plus l'id de la
+  dernière ouverte). En revenant sur le site, le visiteur sans compte retrouve sa dernière discussion et la
+  liste « Mes discussions ». Le serveur reste la source de vérité : la copie locale est remplacée par sa
+  version dès qu'il répond. Si la session a expiré ou a été purgée, la discussion reste lisible sur
+  l'appareil et le message suivant ouvre une nouvelle conversation. La déconnexion efface cette copie.
+  Rien n'est envoyé au LLM ni à la base depuis le navigateur (règle n°1).
