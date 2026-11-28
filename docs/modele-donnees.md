@@ -250,3 +250,30 @@ Règles d'intégrité notables :
 - un seul tarif par (formation, année universitaire, type de frais) (`uq_program_fees_program_year_type`) ;
 - `programs.duration_years` est **nullable** : une durée non écrite sur le site officiel n'est jamais inventée ;
 - les statuts ne changent que via `app/domain/workflow.py::change_status()`, qui écrit dans `status_history`.
+- une remise est comprise entre 0 (exclu) et 100 % (`discount_percent_range`).
+
+## Règles métier (SA-83)
+
+```mermaid
+classDiagram
+    class BusinessRule {
+      +int id
+      +RuleKind kind
+      +str name
+      +ProgramLevel? program_level
+      +str field
+      +str? operator
+      +json? value
+      +decimal? discount_percent
+      +str? fee_type
+      +str? question
+      +str? message
+      +int priority
+      +bool is_active
+    }
+    Institution "0..1" -- "*" BusinessRule : portée
+    Program "0..1" -- "*" BusinessRule : portée
+    User "0..1" -- "*" BusinessRule : créée par
+```
+
+`RuleKind` : `eligibility`, `discount`, `required_info`. Détails : [`regles-metier.md`](regles-metier.md).
