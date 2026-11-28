@@ -40,7 +40,7 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED` |
 | 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED` |
 | 422 | `VALIDATION_ERROR`, `INVALID_RULE` |
 | 503 | `LLM_UNAVAILABLE` |
@@ -65,6 +65,15 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | POST | `/auth/login` | 🌐 | formulaire OAuth2 `username` (email), `password` → `{"access_token","token_type":"bearer"}` · 401 sinon |
 | GET | `/auth/me` | 🔒 tous rôles | → `UserOut {"id","email","full_name","role","created_at"}` |
 | PATCH | `/users/{id}/role` | 🔒 `admin` | `{"role"}` → `UserOut` · 403 pour les autres rôles · 404 si inconnu |
+
+### Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82)
+Navigation du navigateur (pas d'appel fetch, sauf la liste). Détails : [`connexion-sociale.md`](connexion-sociale.md).
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/auth/oauth/providers` | 🌐 | fournisseurs configurés → `[{"name","label"}]` (vide si aucun) |
+| GET | `/auth/oauth/{provider}/start?session_id=…` | 🌐 | `302` vers le fournisseur (+ cookie de nonce) · 404 `PROVIDER_NOT_CONFIGURED` |
+| GET | `/auth/oauth/{provider}/callback?code&state` | 🌐 (appelé par le fournisseur) | `302` vers `{FRONTEND_URL}/connexion/oauth#token=<JWT>` ou `#error=<CODE>` ; crée le compte candidat ou retrouve le compte lié, rattache la session visiteur |
 
 ### Catalogue (SA-19)
 | Méthode | Route | Accès | Description |
