@@ -44,9 +44,12 @@ Dépôt : https://github.com/MohamedTrikii/SmartCampus_IAGenProject
 feature/SA-xx-nom ──PR + relecture + CI──► develop ──(fin de sprint) PR──► main ──► tag v0.N.0-sprintN + Release
 ```
 
-- **Backlog** : le board officiel reste Project Supervision (Visiora). Sur GitHub, le numéro `SA-xx` dans la branche,
-  les commits et le titre de la PR suffit à relier le code au ticket. Une milestone GitHub par sprint (`Sprint 2`…),
-  des labels par domaine (`agent`, `rag`, `documents`, `évaluation`, `frontend`, `sécurité`, `infra`).
+- **Backlog** : tableau GitHub Project « SmartCampus AI — Backlog » (colonnes Backlog → Todo → In Progress →
+  In Review → Done), avec les mêmes numéros `SA-xx` que Project Supervision (Visiora), qui reste le suivi de l'encadrant.
+  Une issue par tâche, rattachée à sa story (sous-issue), assignée à son responsable, avec une milestone par sprint
+  (`Sprint 1`, `Sprint 2`…) et un label de domaine (`agent`, `rag`, `documents`, `évaluation`, `frontend`, `sécurité`, `infra`).
+- **Cycle d'une tâche** : on passe l'issue en *In Progress* et on crée la branche ; on ouvre la PR avec
+  `Closes #<numéro de l'issue>` dans la description (*In Review*) ; la fusion ferme l'issue (*Done*).
 - **Branches protégées** : `main` et `develop` n'acceptent que des PR (pas de push direct ni de push forcé),
   avec 1 approbation d'un autre membre et la CI verte. Le relecteur est demandé automatiquement (`.github/CODEOWNERS`).
 - **Branches de tâche** : `feature/SA-xx-nom`, créées depuis `develop`, courtes (1 à 3 jours), supprimées après fusion.
@@ -56,4 +59,4 @@ feature/SA-xx-nom ──PR + relecture + CI──► develop ──(fin de sprin
   `git tag -a v0.N.0-sprintN -m "Sprint N" && git push origin v0.N.0-sprintN`
   et `gh release create v0.N.0-sprintN --generate-notes`.
 - **Correctif urgent** : `hotfix/SA-xx-nom` créée depuis `main`, PR vers `main`, puis fusion de `main` dans `develop`.
-- **Versions** : `v0.1.0-sprint1` (socle technique), `v0.2.0-sprint2` (RAG, agent, services), etc.
+- **Versions** : `v0.0.0-sprint0` (initialisation), `v0.1.0-sprint1` (socle technique), `v0.2.0-sprint2` (RAG, agent, services), etc.
