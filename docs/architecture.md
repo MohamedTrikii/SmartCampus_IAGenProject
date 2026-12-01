@@ -95,7 +95,7 @@ contrat API du frontend.
 6. **L'IA passe par des outils du backend** : elle ne modifie jamais la base directement ; elle appelle des
    outils (ex. `get_program`, `create_preregistration`) soumis aux mêmes règles d'autorisation, et tout
    changement de statut passe par `change_status()`. **Elle ne prend jamais de décision officielle**
-   (validation de recommandation, acceptation, refus, inscription) : *human-in-the-loop*.
+   (validation de recommandation, acceptation, refus, inscription) : *human-in-the-loop*. Architecture de l'agent (graphe LangGraph, outils, arrêts) : [`agent.md`](agent.md).
 7. **Pas de données personnelles avant consentement** : un visiteur anonyme ne fournit aucune donnée
    personnelle (la session ne stocke que la langue et le user-agent) ; nom, email, notes et pièces ne sont
    collectés qu'après création de compte et consentement explicite à la préinscription.
