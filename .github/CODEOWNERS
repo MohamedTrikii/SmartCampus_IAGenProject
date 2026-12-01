@@ -1,0 +1,34 @@
+# Relecteurs demandés automatiquement sur chaque PR, selon le domaine (répartition du Sprint 2).
+# Le dernier motif qui correspond l'emporte. L'auteur d'une PR n'est jamais son propre relecteur.
+
+# Par défaut : tech lead
+*                                   @MohamedTrikii
+
+# A. Agent IA et orientation — Mohamed TRIKI
+/backend/app/agents/                @MohamedTrikii
+/backend/app/core/                  @MohamedTrikii
+/.github/                           @MohamedTrikii
+/docker-compose.yml                 @MohamedTrikii
+
+# B. Chaîne RAG — Skandar Soussi
+/backend/app/rag/                   @skandarsouissi
+/backend/app/llm/                   @skandarsouissi @MohamedTrikii
+/llm-eval/                          @skandarsouissi
+/docs/choix-llm.md                  @skandarsouissi
+
+# C. Documents, synchronisation, démarches et frontend — Yassine Koubaa
+/frontend/                          @yesinekoubaa
+/backend/app/documents/             @yesinekoubaa
+/backend/app/scraping/              @yesinekoubaa
+/data/                              @yesinekoubaa
+/docs/synchro-catalogue.md          @yesinekoubaa
+
+# D. Évaluation du candidat et domaine métier — Ibrahim Ben Abdallah
+/backend/app/domain/                @Ibrahim5501
+/backend/app/db/                    @Ibrahim5501 @MohamedTrikii
+/backend/alembic/                   @Ibrahim5501 @MohamedTrikii
+/backend/app/api/routes_question_bank.py  @Ibrahim5501
+/backend/app/api/routes_rules.py    @Ibrahim5501
+/docs/acteurs-processus.md          @Ibrahim5501
+/docs/modele-donnees.md             @Ibrahim5501
+/docs/api.md                        @Ibrahim5501 @MohamedTrikii
