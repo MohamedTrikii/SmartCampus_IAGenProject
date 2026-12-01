@@ -3,7 +3,15 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import routes_admin, routes_auth, routes_catalog, routes_chat, routes_oauth, routes_rules
+from app.api import (
+    routes_admin,
+    routes_auth,
+    routes_catalog,
+    routes_chat,
+    routes_oauth,
+    routes_question_bank,
+    routes_rules,
+)
 from app.core.config import settings
 from app.core.errors import install_error_handlers
 
@@ -44,3 +52,4 @@ app.include_router(routes_catalog.router, prefix=API_PREFIX)
 app.include_router(routes_chat.router, prefix=API_PREFIX)
 app.include_router(routes_admin.router, prefix=API_PREFIX)
 app.include_router(routes_rules.router, prefix=API_PREFIX)
+app.include_router(routes_question_bank.router, prefix=API_PREFIX)

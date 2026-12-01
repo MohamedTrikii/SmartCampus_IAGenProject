@@ -40,8 +40,8 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED` |
-| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `QUESTION_NOT_FOUND` |
+| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `PROGRAM_INACTIVE` |
 | 422 | `VALIDATION_ERROR`, `INVALID_RULE` |
 | 503 | `LLM_UNAVAILABLE` |
 
@@ -126,6 +126,24 @@ Les responsables définissent les règles en base (`business_rules`), sans touch
 | POST | `/orientation/evaluate` | 🌐 | `{"profile": {"bac_section","bac_average","math_grade","bac_year","current_level","interests","city","payment_mode" (full, installments)} (tout facultatif), "program_codes"?, "institution_code"?, "program_level"?}` → `{"questions": [{"field","question","priority"}], "programs": [{"code","status" (eligible, non_eligible, a_completer),"reasons","missing_fields","fees": [{"amount","discount_percent","final_amount",…}],"possible_discounts"}], "disclaimer"}` · **pré-orientation indicative**, jamais une décision |
 
 \* un responsable académique ne gère que les règles de son établissement (403 `OUT_OF_SCOPE`, y compris pour une règle générale).
+
+### Banque de questions et critères de notation (SA-78)
+Les questions sont liées à une formation. La banque est administrée par `admin`, `academic_iit` et
+`academic_isb` ; chaque responsable académique est limité aux formations de son établissement.
+Les réponses de référence ne sont exposées qu'à ces rôles de gestion.
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/question-bank?program_code=IIT-ING-GI&dimension=connaissances&difficulty=moyenne&active_only=true` | 🔒 responsables académiques / `admin` | liste filtrable et paginée (50 par défaut, maximum 100) |
+| POST | `/programs/{code}/question-bank` | 🔒 mêmes rôles | crée une question pour une formation, avec dimension, type, difficulté, options, réponse(s) de référence et critères de notation |
+| GET | `/question-bank/{id}` | 🔒 mêmes rôles | détail de la question, réponses attendues et critères ; hors périmètre IIT/ISB retourne 404 |
+| PUT | `/question-bank/{id}` | 🔒 mêmes rôles | remplace la question et ses données de correction |
+| DELETE | `/question-bank/{id}` | 🔒 mêmes rôles | supprime la question, ses réponses de référence et critères associés |
+
+Dimensions : `connaissances`, `motivation`, `accompagnement`. Types : `choix_unique`, `choix_multiple`,
+`ouverte`. Difficultés : `facile`, `moyenne`, `difficile`. Les choix exigent des options uniques et des réponses
+de référence correspondantes ; une question à choix unique a exactement une réponse correcte. Une question
+ouverte exige au moins un critère, et la somme de leurs points doit égaler le barème maximal.
 
 ## Sprints suivants — routes réservées (ne pas réutiliser ces chemins)
 

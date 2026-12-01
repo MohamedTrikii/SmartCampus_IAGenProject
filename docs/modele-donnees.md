@@ -1,6 +1,6 @@
 # Modèle de données — diagramme de classes (SA-11, SA-15)
 
-21 tables PostgreSQL 16 (+ extension `pgvector` activée pour le RAG du sprint 2).
+24 tables PostgreSQL 16 (+ extension `pgvector` activée pour le RAG du sprint 2).
 Code : `backend/app/db/models.py` (socle) et `backend/app/db/models_workflow.py` (workflows métier).
 
 Migrations Alembic (`backend/alembic/versions/`) :
@@ -10,6 +10,9 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0001` | socle : utilisateurs, sessions visiteurs, établissements, formations, conditions, frais, conversations, messages, documents officiels ; active `vector` si disponible |
 | `0002` | workflows métier : profils, préinscriptions, recommandations, équivalences, pièces, QCM, créneaux, RDV, entretiens, notifications, historique des statuts |
 | `0003` | synchronisation automatique : `catalog_sync_runs`, empreintes et dates des pages, `data_source`, durée nullable |
+| `0004` | règles métier configurables |
+| `0005` | comptes de connexion externes |
+| `0006` | banque de questions, réponses de référence et critères de notation |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
@@ -202,6 +205,26 @@ classDiagram
       status
       deadline_at
     }
+    class QuestionBankQuestion {
+      dimension : QuestionDimension
+      question_type : QuestionType
+      difficulty : QuestionDifficulty
+      prompt
+      options : JSON
+      max_score
+      is_active
+    }
+    class QuestionReferenceAnswer {
+      answer_text
+      is_correct
+      position
+    }
+    class QuestionEvaluationCriterion {
+      name
+      description
+      max_points
+      position
+    }
     class AvailabilitySlot {
       starts_at
       ends_at
@@ -244,6 +267,9 @@ classDiagram
     Application "1" *-- "*" Attachment
     EquivalenceRequest "1" *-- "*" Attachment
     Application "1" *-- "*" Quiz
+    Program "1" *-- "*" QuestionBankQuestion
+    QuestionBankQuestion "1" *-- "*" QuestionReferenceAnswer
+    QuestionBankQuestion "1" *-- "*" QuestionEvaluationCriterion
     User "1" -- "*" AvailabilitySlot : resp. entretien
     Application "1" -- "*" Appointment
     Appointment "*" -- "0..1" AvailabilitySlot
