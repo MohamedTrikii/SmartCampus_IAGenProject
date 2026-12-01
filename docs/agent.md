@@ -123,8 +123,17 @@ donner la raison officielle pour une formation non éligible → finir par l'ave
 
 ## 6. Intégration dans l'API
 
-- L'API ne change pas : `POST /chat/messages` garde son contrat (`docs/api.md`). Le graphe remplace l'appel direct
-  au LLM dans la route (SA-62).
+- L'API ne change pas : `POST /chat/messages` garde son contrat (`docs/api.md`). Depuis SA-62, la route lance le
+  graphe avec les outils autorisés pour l'identité (visiteur, candidat…) et la conversation en cours.
+- Prompt système : consignes du chat, contexte officiel (catalogue), règles des responsables, consignes
+  d'utilisation des outils (`app/agent/prompts.py`), langue du candidat. Le catalogue reste dans le prompt : si le
+  modèle n'appelle pas d'outil, il garde les mêmes informations qu'au Sprint 1.
+- Seuls le message du candidat et la réponse finale sont enregistrés (avec la latence totale) ; les échanges avec
+  les outils ne sont pas rejoués dans l'historique.
+- Une action en attente est gardée dans `conversations.memory["pending_action"]` (exécution après accord : SA-63).
+- **Repli** : `AGENT_ENABLED=false` revient au chat du Sprint 1. Si le modèle refuse les outils (Ollama répond 400
+  pour un modèle sans support des outils), le même message est rejoué sans outils. Si le LLM est injoignable : 503,
+  rien n'est enregistré.
 - Sans outil disponible (`NoTools`), l'agent se comporte exactement comme le chat du Sprint 1.
 - Les appels d'outils seront journalisés (nom, arguments, résultat résumé) pour le suivi et la soutenance (SA-63).
 - LangGraph installe `langsmith`, mais aucune donnée n'est envoyée : le traçage LangSmith ne s'active qu'avec des

@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
 
     # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
+    agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)
     agent_max_steps: int = 3
     # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
     agent_disabled_tools: list[str] = []
