@@ -1,6 +1,6 @@
 # Modèle de données — diagramme de classes (SA-11, SA-15)
 
-21 tables PostgreSQL 16 (+ extension `pgvector` activée pour le RAG du sprint 2).
+24 tables PostgreSQL 16 (+ extension `pgvector` activée pour le RAG du sprint 2).
 Code : `backend/app/db/models.py` (socle) et `backend/app/db/models_workflow.py` (workflows métier).
 
 Migrations Alembic (`backend/alembic/versions/`) :
@@ -10,6 +10,9 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0001` | socle : utilisateurs, sessions visiteurs, établissements, formations, conditions, frais, conversations, messages, documents officiels ; active `vector` si disponible |
 | `0002` | workflows métier : profils, préinscriptions, recommandations, équivalences, pièces, QCM, créneaux, RDV, entretiens, notifications, historique des statuts |
 | `0003` | synchronisation automatique : `catalog_sync_runs`, empreintes et dates des pages, `data_source`, durée nullable |
+| `0004` | règles métier configurables |
+| `0005` | comptes de connexion externes |
+| `0006` | matières d'équivalence et texte extrait des pièces |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
@@ -189,10 +192,21 @@ classDiagram
       status : EquivalenceStatus
       decided_at
     }
+    class EquivalenceCourse {
+      name
+      academic_year
+      semester
+      grade
+      max_grade
+      credits
+      description
+      extracted
+    }
     class Attachment {
       doc_type
       storage_path
       is_verified
+      extracted_text
     }
     class Quiz {
       questions : JSON
@@ -243,6 +257,8 @@ classDiagram
     User "1" -- "*" EquivalenceRequest
     Application "1" *-- "*" Attachment
     EquivalenceRequest "1" *-- "*" Attachment
+    EquivalenceRequest "1" *-- "*" EquivalenceCourse
+    EquivalenceCourse "*" --> "0..1" Attachment : pièce source
     Application "1" *-- "*" Quiz
     User "1" -- "*" AvailabilitySlot : resp. entretien
     Application "1" -- "*" Appointment
@@ -255,6 +271,9 @@ classDiagram
 Règles d'intégrité notables :
 
 - une pièce jointe appartient **soit** à une préinscription **soit** à une équivalence (`ck_attachment_single_owner`) ;
+- un relevé d'équivalence conserve le texte PDF extrait ; les matières associées restent modifiables par le candidat ;
+- une demande d'équivalence ne peut être soumise sans un relevé de notes et au moins une matière (`workflow.py`) ;
+- les notes sont positives ou nulles, ne dépassent pas la note maximale et les crédits sont strictement positifs ;
 - un seul tarif par (formation, année universitaire, type de frais) (`uq_program_fees_program_year_type`) ;
 - `programs.duration_years` est **nullable** : une durée non écrite sur le site officiel n'est jamais inventée ;
 - les statuts ne changent que via `app/domain/workflow.py::change_status()`, qui écrit dans `status_history`.

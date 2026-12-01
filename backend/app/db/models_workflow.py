@@ -209,6 +209,44 @@ class EquivalenceRequest(Base):
 
     candidate: Mapped[User] = relationship(foreign_keys=[candidate_id])
     attachments: Mapped[list["Attachment"]] = relationship(back_populates="equivalence_request")
+    courses: Mapped[list["EquivalenceCourse"]] = relationship(
+        back_populates="equivalence_request", cascade="all, delete-orphan"
+    )
+
+
+class EquivalenceCourse(Base):
+    """Matière suivie, extraite d'un relevé puis vérifiable/corrigeable par le candidat."""
+
+    __tablename__ = "equivalence_courses"
+    __table_args__ = (
+        CheckConstraint(
+            "(grade IS NULL OR grade >= 0) AND "
+            "(max_grade IS NULL OR max_grade > 0) AND "
+            "(grade IS NULL OR max_grade IS NULL OR grade <= max_grade) AND "
+            "(credits IS NULL OR credits > 0)",
+            name="ck_equivalence_courses_grade_credits",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    equivalence_request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("equivalence_requests.id", ondelete="CASCADE"), index=True
+    )
+    source_attachment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    academic_year: Mapped[str | None] = mapped_column(String(9))
+    semester: Mapped[str | None] = mapped_column(String(30))
+    grade: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    max_grade: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    credits: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    description: Mapped[str | None] = mapped_column(Text)
+    extracted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    equivalence_request: Mapped[EquivalenceRequest] = relationship(back_populates="courses")
+    source_attachment: Mapped["Attachment | None"] = relationship()
 
 
 # ---------------------------------------------------------------- pièces jointes
@@ -236,6 +274,7 @@ class Attachment(Base):
     mime_type: Mapped[str | None] = mapped_column(String(100))
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    extracted_text: Mapped[str | None] = mapped_column(Text)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     application: Mapped[Application | None] = relationship(back_populates="attachments")

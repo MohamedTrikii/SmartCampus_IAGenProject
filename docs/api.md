@@ -40,9 +40,10 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED` |
-| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED` |
-| 422 | `VALIDATION_ERROR`, `INVALID_RULE` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND` |
+| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE` |
+| 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
+| 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE` |
 | 503 | `LLM_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
@@ -113,6 +114,29 @@ Règles de visibilité :
 - Une session déjà rattachée à un **autre** compte est refusée (403).
 - Rétention : les sessions anonymes expirées sont purgées chaque jour (voir `docs/architecture.md` §6).
 
+### Dossier de demande d'équivalence
+Les routes sont réservées au candidat connecté pour créer et modifier son propre dossier. Les rôles
+`admin`, `academic_iit` et `academic_isb` peuvent consulter et traiter les demandes dans leur périmètre.
+Les responsables IIT/ISB ne peuvent consulter que les dossiers liés à une formation de leur établissement.
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/equivalences` | 🔒 `candidate` | `{"previous_institution","previous_diploma","target_program_id"?, "academic_path"?}` → `201` dossier `brouillon` avec référence `EQV-AAAA-xxxxxx` |
+| GET | `/equivalences?status=&limit=50&offset=0` | 🔒 candidat / responsable | dossiers du candidat, ou dossiers visibles selon le rôle |
+| GET | `/equivalences/{ref}` | 🔒 propriétaire / responsable | dossier, pièces et matières ; un autre candidat reçoit 404 |
+| PATCH | `/equivalences/{ref}` | 🔒 propriétaire | corrige établissement, diplôme, formation visée ou parcours ; seulement en `brouillon` / `complement_demande` |
+| POST | `/equivalences/{ref}/attachments` | 🔒 propriétaire | multipart `file` + `doc_type` (`releve_notes` ou `descriptif_matiere`) ; PDF texte, 10 Mo max → `201` dossier avec texte extrait et matières reconnues |
+| GET | `/equivalences/{ref}/attachments/{id}` | 🔒 propriétaire / responsable | télécharge le PDF après contrôle d'accès |
+| DELETE | `/equivalences/{ref}/attachments/{id}` | 🔒 propriétaire | retire une pièce du brouillon ou d'un dossier à compléter |
+| POST | `/equivalences/{ref}/courses` | 🔒 propriétaire | ajoute une matière corrigée manuellement (`name`, `grade`, `max_grade`, `credits`, `description`, pièce source facultative) |
+| PATCH | `/equivalences/{ref}/courses/{id}` | 🔒 propriétaire | corrige les données extraites ou saisies ; une correction marque la matière comme corrigée manuellement (`extracted=false`) |
+| DELETE | `/equivalences/{ref}/courses/{id}` | 🔒 propriétaire | retire une matière du brouillon ou d'un dossier à compléter |
+| POST | `/equivalences/{ref}/status` | 🔒 propriétaire / responsable académique / `admin` | `{"status","comment"?}` ; changements validés par `workflow.py`, historisés dans `status_history`. Le refus requiert un commentaire |
+
+L'extraction locale ne fait pas d'OCR : un PDF numérisé sans couche texte est accepté et conservé, mais les
+matières doivent être saisies manuellement. La soumission exige au moins un relevé de notes et une matière.
+Les pièces sont stockées dans `UPLOAD_DIR` (défaut `uploads/`, volume Docker `./uploads`).
+
 ### Règles métier (SA-83)
 Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
 [`regles-metier.md`](regles-metier.md).
@@ -136,7 +160,6 @@ Les responsables définissent les règles en base (`business_rules`), sans touch
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
 | `POST /applications`, `GET /applications/{ref}`, `POST /applications/{ref}/status` | Préinscription + consentement (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
-| `POST /equivalences`, `POST /equivalences/{ref}/status` | Demandes d'équivalence |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `GET/POST /availability-slots`, `POST /appointments`, `PATCH /appointments/{id}` | Rendez-vous |
 | `POST /interviews/{id}/decision` | Entretien et décision |
