@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
     agent_max_steps: int = 3
+    # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
+    agent_disabled_tools: list[str] = []
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

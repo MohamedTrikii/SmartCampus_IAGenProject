@@ -76,6 +76,30 @@ Chaque outil déclare (registre SA-67) : un nom, une description pour le LLM, un
 (pydantic), les rôles autorisés, sa catégorie (lecture ou action). Le LLM ne voit que les outils de son rôle :
 un visiteur anonyme ne voit pas les outils réservés aux candidats connectés.
 
+**Déclarer un outil** (registre `app/agent/registry.py`, un module par domaine dans `app/agent/tools/`) :
+
+```python
+class SlotParams(BaseModel):
+    slot: str = Field(description="Créneau choisi, ex. 2026-12-10 10:00")
+
+@REGISTRY.tool("book_appointment", "Réserve un rendez-vous d'orientation", params=SlotParams,
+               kind=ToolKind.action, roles=SIGNED_IN,
+               confirmation="Je réserve le créneau du {slot} : tu confirmes ?")
+def book_appointment(context: ToolContext, params: SlotParams):
+    ...  # appelle le service métier (SA-75) avec context.db et context.user
+```
+
+- `roles` : `EVERYONE` (par défaut, visiteurs compris), `SIGNED_IN` (comptes connectés) ou un ensemble de rôles.
+- Une action sans `confirmation` est refusée au démarrage. Ses paramètres sont validés avant de poser la question.
+- Les erreurs (outil inconnu, rôle non autorisé, paramètres invalides, outil en panne) sont renvoyées au LLM sous
+  forme de message, pour qu'il corrige ou réponde sans l'outil : la conversation n'échoue pas.
+- Configuration : `AGENT_DISABLED_TOOLS` (liste JSON) coupe un outil sans toucher au code.
+  `GET /api/v1/agent/tools` (admin, direction, responsables) liste les outils, leur catégorie, leurs rôles, leurs
+  paramètres et s'ils sont activés.
+
+Outils disponibles : `list_institutions` (SA-67). À venir : formations et frais (SA-65), évaluation du profil
+(SA-66), documents (RAG), préinscription et rendez-vous.
+
 ## 5. Mémoire
 
 - **Courte** : les `CHAT_HISTORY_WINDOW` derniers messages, comme au Sprint 1.
