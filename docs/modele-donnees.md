@@ -312,3 +312,24 @@ classDiagram
 ```
 
 `RuleKind` : `eligibility`, `discount`, `required_info`. Détails : [`regles-metier.md`](regles-metier.md).
+
+## Journal de l'agent (SA-63)
+
+```mermaid
+classDiagram
+    class AgentToolCall {
+      +int id
+      +str role
+      +str tool
+      +str? kind
+      +json arguments
+      +str status
+      +str? result
+      +datetime created_at
+    }
+    Conversation "0..1" -- "*" AgentToolCall : appels d'outils
+    User "0..1" -- "*" AgentToolCall : utilisateur connecté
+```
+
+`status` : `executed`, `refused`, `invalid`, `error`, `pending_confirmation`, `confirmed`, `cancelled`, `expired`.
+Détails : [`agent.md`](agent.md) § 6 bis.

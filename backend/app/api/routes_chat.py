@@ -23,7 +23,8 @@ from sqlalchemy.orm import selectinload
 
 from app.agent.graph import NoTools, run_agent
 from app.agent.prompts import agent_instructions
-from app.agent.registry import ToolContext
+from app.agent.registry import RegistryExecutor, ToolContext
+from app.agent.security import PENDING_KEY, new_pending, resolve_pending
 from app.agent.tools import REGISTRY
 from app.api.deps import DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
@@ -140,6 +141,42 @@ def rules_context(db) -> str:
     return text
 
 
+def _pending_action_note(conversation: Conversation, executor, message: str) -> str:
+    """Action en attente : c'est le backend qui décide si ce message est un « oui » (SA-63), jamais le LLM.
+    L'action est retirée de la mémoire dans tous les cas (exécutée, refusée, expirée ou ignorée)."""
+    pending = (conversation.memory or {}).get(PENDING_KEY)
+    if not pending:
+        return ""
+    conversation.memory = {k: v for k, v in conversation.memory.items() if k != PENDING_KEY}
+    if not isinstance(executor, RegistryExecutor):  # agent désactivé : l'action est simplement abandonnée
+        return ""
+    return "SUIVI DE L'ACTION : " + resolve_pending(executor, pending, message).note
+
+
+def _llm_down(db, exc: LLMUnavailable) -> ApiError:
+    db.rollback()  # rien n'est enregistré, pas même une action confirmée : le candidat pourra redire « oui »
+    return ApiError(status.HTTP_503_SERVICE_UNAVAILABLE, f"LLM indisponible ({exc}), réessayez plus tard",
+                    "LLM_UNAVAILABLE")
+
+
+def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: list[dict], executor,
+            with_tools: bool):
+    """Lance l'agent ; si le modèle refuse les outils (HTTP 400), rejoue sans outils (comportement du Sprint 1)."""
+    def messages(parts):
+        return [{"role": "system", "content": "\n".join(p for p in parts if p)}, *conversation_messages]
+
+    try:
+        return run_agent(llm, messages(system_parts), executor, settings.agent_max_steps)
+    except LLMUnavailable as exc:
+        if not (with_tools and exc.status_code == 400):
+            raise _llm_down(db, exc)
+        log.warning("le modèle refuse les outils (%s) : réponse sans outils", exc)
+    try:
+        return run_agent(llm, messages([p for p in system_parts if p != agent_instructions()]), NoTools())
+    except LLMUnavailable as exc:
+        raise _llm_down(db, exc)
+
+
 @router.post("/messages", response_model=ChatOut)
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
@@ -169,34 +206,18 @@ def send_message(
     context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation)
     executor = REGISTRY.executor(context) if settings.agent_enabled else NoTools()
     with_tools = bool(executor.schemas())
-    system_parts = (SYSTEM_PROMPT, official_context(db), rules_context(db),
-                    agent_instructions() if with_tools else "", LANG_HINT[language])
-    llm_messages = [
-        {"role": "system", "content": "\n".join(part for part in system_parts if part)},
-        *({"role": m.role.value, "content": m.content} for m in history),
-        {"role": "user", "content": payload.message},
-    ]
-    try:
-        result = run_agent(llm, llm_messages, executor, settings.agent_max_steps)
-    except LLMUnavailable as exc:
-        if not (with_tools and exc.status_code == 400):
-            db.rollback()
-            raise ApiError(status.HTTP_503_SERVICE_UNAVAILABLE, f"LLM indisponible ({exc}), réessayez plus tard",
-                           "LLM_UNAVAILABLE")
-        # 400 avec des outils : le modèle ne les gère pas → même conversation sans outils (comportement du Sprint 1)
-        log.warning("le modèle refuse les outils (%s) : réponse sans outils", exc)
-        llm_messages[0]["content"] = "\n".join(part for part in system_parts if part and part != agent_instructions())
-        try:
-            result = run_agent(llm, llm_messages, NoTools())
-        except LLMUnavailable as retry_exc:
-            db.rollback()
-            raise ApiError(status.HTTP_503_SERVICE_UNAVAILABLE,
-                           f"LLM indisponible ({retry_exc}), réessayez plus tard", "LLM_UNAVAILABLE")
+
+    action_note = _pending_action_note(conversation, executor, payload.message)
+    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db),
+                    agent_instructions() if with_tools else "", action_note, LANG_HINT[language]]
+    history_messages = [{"role": m.role.value, "content": m.content} for m in history]
+    result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
+                     executor, with_tools)
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
     if result.pending_action:
-        # action en attente de l'accord du candidat (exécutée après confirmation : SA-63)
-        conversation.memory = {**(conversation.memory or {}), "pending_action": result.pending_action}
+        # action en attente de l'accord du candidat : exécutée seulement s'il confirme au prochain message
+        conversation.memory = {**(conversation.memory or {}), PENDING_KEY: new_pending(**result.pending_action)}
 
     db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language))
     db.flush()  # garantit l'ordre user < assistant

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ValidationError
 from app.agent.graph import ToolOutcome
 from app.core.config import settings
 from app.db.models import Conversation, User, UserRole, VisitorSession
+from app.db.models_agent import AgentToolCall
 from app.llm.client import ToolCall
 
 log = logging.getLogger("smartcampus.agent")
@@ -31,6 +32,8 @@ log = logging.getLogger("smartcampus.agent")
 VISITOR = "visitor"  # visiteur sans compte (session anonyme)
 EVERYONE = frozenset({VISITOR, *(r.value for r in UserRole)})
 SIGNED_IN = frozenset(r.value for r in UserRole)
+MAX_ARGUMENTS_CHARS = 2000  # un appel plus long est suspect (injection, boucle du modèle)
+MAX_JOURNAL_CHARS = 1000
 
 
 class ToolKind(str, enum.Enum):
@@ -131,28 +134,73 @@ class RegistryExecutor:
     def schemas(self) -> list[dict]:
         return [t.openai_schema() for t in self.registry.available(self.context)]
 
-    def execute(self, call: ToolCall) -> ToolOutcome:
-        # les messages d'erreur sont renvoyés au LLM pour qu'il corrige ou réponde sans l'outil
+    def _check(self, call: ToolCall) -> tuple[ToolSpec | None, BaseModel | None, ToolOutcome | None]:
+        """Contrôles communs (SA-63) : outil connu et activé, rôle autorisé, arguments raisonnables et valides."""
         spec = self.registry.tools.get(call.name)
         if spec is None or not self.registry.enabled(spec):
-            return ToolOutcome(f"Erreur : l'outil « {call.name} » n'existe pas. Réponds sans cet outil.")
+            self.journal(call, None, "refused", "outil inconnu ou désactivé")
+            return None, None, ToolOutcome(f"Erreur : l'outil « {call.name} » n'existe pas. Réponds sans cet outil.")
         if self.context.role not in spec.roles:
             log.warning("outil %s refusé au rôle %s", call.name, self.context.role)
-            return ToolOutcome(f"Erreur : l'outil « {call.name} » n'est pas autorisé pour cet utilisateur.")
+            self.journal(call, spec, "refused", f"rôle {self.context.role} non autorisé")
+            return spec, None, ToolOutcome(
+                f"Erreur : l'outil « {call.name} » n'est pas autorisé pour cet utilisateur.")
+        if len(json.dumps(call.arguments, ensure_ascii=False, default=str)) > MAX_ARGUMENTS_CHARS:
+            self.journal(call, spec, "invalid", "arguments trop longs")
+            return spec, None, ToolOutcome(f"Erreur de paramètres pour « {call.name} » : arguments trop longs")
         try:
             params = spec.params.model_validate(call.arguments)
         except ValidationError as exc:
             problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'paramètres'} : {e['msg']}" for e in exc.errors())
-            return ToolOutcome(f"Erreur de paramètres pour « {call.name} » : {problems}")
-        if spec.kind == ToolKind.action:
-            # jamais exécutée ici : la question de confirmation devient la réponse au candidat (SA-63 l'exécutera
-            # après son accord)
-            return ToolOutcome(spec.confirmation.format(**params.model_dump()), needs_confirmation=True)
+            self.journal(call, spec, "invalid", problems)
+            return spec, None, ToolOutcome(f"Erreur de paramètres pour « {call.name} » : {problems}")
+        return spec, params, None
+
+    def _run(self, call: ToolCall, spec: ToolSpec, params: BaseModel, status: str) -> ToolOutcome:
         try:
-            return ToolOutcome(_to_text(spec.handler(self.context, params)))
+            content = _to_text(spec.handler(self.context, params))
         except Exception:  # un outil en panne ne doit pas faire échouer la conversation
             log.exception("outil %s en erreur", call.name)
+            self.journal(call, spec, "error", "exception (voir les logs)")
             return ToolOutcome(f"Erreur : l'outil « {call.name} » est momentanément indisponible.")
+        self.journal(call, spec, status, content)
+        return ToolOutcome(content)
+
+    def execute(self, call: ToolCall) -> ToolOutcome:
+        # les messages d'erreur sont renvoyés au LLM pour qu'il corrige ou réponde sans l'outil
+        spec, params, refusal = self._check(call)
+        if refusal is not None:
+            return refusal
+        if spec.kind == ToolKind.action:
+            # jamais exécutée ici : la question de confirmation devient la réponse au candidat ; l'action ne
+            # s'exécute qu'après son accord explicite (execute_confirmed)
+            question = spec.confirmation.format(**params.model_dump())
+            self.journal(call, spec, "pending_confirmation", question)
+            return ToolOutcome(question, needs_confirmation=True)
+        return self._run(call, spec, params, "executed")
+
+    def execute_confirmed(self, call: ToolCall) -> ToolOutcome:
+        """Exécute une action APRÈS l'accord du candidat, en refaisant tous les contrôles : le rôle a pu changer
+        (déconnexion), l'outil a pu être coupé, et les arguments stockés ne sont pas une source de confiance."""
+        spec, params, refusal = self._check(call)
+        if refusal is not None:
+            return refusal
+        if spec.kind != ToolKind.action:
+            self.journal(call, spec, "refused", "seule une action peut être confirmée")
+            return ToolOutcome(f"Erreur : « {call.name} » n'est pas une action à confirmer.")
+        return self._run(call, spec, params, "confirmed")
+
+    def journal(self, call: ToolCall, spec: ToolSpec | None, status: str, result: str | None = None) -> None:
+        """Trace en base (agent_tool_calls) ; enregistrée avec la conversation au commit de la route du chat."""
+        if self.context.db is None:
+            return
+        self.context.db.add(AgentToolCall(
+            conversation_id=self.context.conversation.id if self.context.conversation is not None else None,
+            user_id=self.context.user.id if self.context.user is not None else None,
+            role=self.context.role, tool=call.name[:60], kind=spec.kind.value if spec else None,
+            arguments=call.arguments if isinstance(call.arguments, dict) else {}, status=status,
+            result=(result or "")[:MAX_JOURNAL_CHARS] or None,
+        ))
 
 
 REGISTRY = ToolRegistry()  # registre de l'application, rempli par app/agent/tools/

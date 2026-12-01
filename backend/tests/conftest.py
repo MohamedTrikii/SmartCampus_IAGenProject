@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 from app.db.models import Base  # noqa: E402
 import app.db.models_workflow  # noqa: E402,F401
 import app.db.models_rules  # noqa: E402,F401
+import app.db.models_agent  # noqa: E402,F401
 from app.db.session import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from pathlib import Path  # noqa: E402

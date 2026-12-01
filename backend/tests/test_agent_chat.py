@@ -120,8 +120,9 @@ def test_action_waits_for_confirmation(client, session_id, db, demo_action):
     r = send(client, session_id, "réserve-moi lundi 10h")
     assert r.json()["reply"] == "Je réserve le lundi 10h : tu confirmes ?" and len(llm.calls) == 1
     db.expire_all()
-    assert db.scalar(select(Conversation)).memory["pending_action"] == {"name": "demo_booking",
-                                                                        "arguments": {"slot": "lundi 10h"}}
+    pending = db.scalar(select(Conversation)).memory["pending_action"]
+    assert pending["name"] == "demo_booking" and pending["arguments"] == {"slot": "lundi 10h"}
+    assert "created_at" in pending  # pour l'expiration de la confirmation (SA-63)
 
 
 def test_signed_in_tools_are_hidden_from_visitors(client, session_id, demo_action):
