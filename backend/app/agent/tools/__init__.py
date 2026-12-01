@@ -7,6 +7,6 @@ Un module par domaine ; l'importer ici suffit à rendre ses outils disponibles. 
   - demarches.py     : préinscription et rendez-vous, catégorie « action » (SA-74 / SA-75 / SA-76)
 """
 from app.agent.registry import REGISTRY
-from app.agent.tools import catalogue  # noqa: F401  (enregistre les outils)
+from app.agent.tools import catalogue, orientation  # noqa: F401  (enregistre les outils)
 
 __all__ = ["REGISTRY"]

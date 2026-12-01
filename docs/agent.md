@@ -104,15 +104,22 @@ Outils disponibles (tous en lecture, ouverts aux visiteurs) :
 | `list_institutions` | SA-67 | établissements couverts |
 | `search_programs` | SA-65 | formations par établissement, niveau, mot-clé (sans casse ni accents), 10 au plus |
 | `get_program` | SA-65 | détail d'une formation ; **frais officiels seulement**, toujours présentés comme indicatifs ; codes proches proposés si le code est faux |
+| `evaluate_orientation` | SA-66 | applique les règles des responsables au profil : questions à poser, éligibilité par formation (avec la raison officielle), frais après remise ; retient le profil dans la conversation |
 
-À venir : évaluation du profil (SA-66), documents (RAG), préinscription et rendez-vous.
+À venir : documents (RAG), préinscription et rendez-vous.
 
 ## 5. Mémoire
 
 - **Courte** : les `CHAT_HISTORY_WINDOW` derniers messages, comme au Sprint 1.
-- **Longue** : le profil du candidat (section, moyenne, intérêts…) dans `conversations.memory`, rempli au fil de la
-  conversation et transmis à l'outil `evaluate_orientation` (SA-66). Les questions manquantes viennent des règles
+- **Longue** : le profil du candidat (section, moyenne, intérêts…) dans `conversations.memory["profile"]`. À chaque
+  appel, `evaluate_orientation` fusionne ce que le candidat vient de dire avec ce qui est déjà retenu (la nouvelle
+  réponse l'emporte) : le candidat n'a pas à tout répéter. Le profil ne contient que des informations scolaires,
+  aucune donnée d'identité (règle n°7 de l'architecture). Les questions manquantes viennent des règles
   `required_info` des responsables (SA-83).
+
+**Parcours d'orientation** (SA-66, consigne `app/agent/prompts.py`) : appeler `evaluate_orientation` → s'il reste
+des questions, poser seulement la première → sinon proposer au plus 3 formations éligibles en expliquant pourquoi,
+donner la raison officielle pour une formation non éligible → finir par l'avertissement « pré-orientation ».
 
 ## 6. Intégration dans l'API
 

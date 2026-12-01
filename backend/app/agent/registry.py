@@ -23,7 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.agent.graph import ToolOutcome
 from app.core.config import settings
-from app.db.models import User, UserRole, VisitorSession
+from app.db.models import Conversation, User, UserRole, VisitorSession
 from app.llm.client import ToolCall
 
 log = logging.getLogger("smartcampus.agent")
@@ -49,6 +49,7 @@ class ToolContext:
     db: Any
     user: User | None = None
     session: VisitorSession | None = None
+    conversation: Conversation | None = None  # mémoire longue : conversation.memory (profil, SA-66)
 
     @property
     def role(self) -> str:
