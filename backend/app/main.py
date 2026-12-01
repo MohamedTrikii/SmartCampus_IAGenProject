@@ -4,6 +4,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import routes_admin, routes_auth, routes_catalog, routes_chat, routes_equivalences, routes_oauth, routes_rules
+from app.api import (
+    routes_admin,
+    routes_auth,
+    routes_catalog,
+    routes_chat,
+    routes_oauth,
+    routes_question_bank,
+    routes_rules,
+)
 from app.core.config import settings
 from app.core.errors import install_error_handlers
 

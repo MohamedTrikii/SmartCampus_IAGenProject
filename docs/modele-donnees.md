@@ -216,6 +216,26 @@ classDiagram
       status
       deadline_at
     }
+    class QuestionBankQuestion {
+      dimension : QuestionDimension
+      question_type : QuestionType
+      difficulty : QuestionDifficulty
+      prompt
+      options : JSON
+      max_score
+      is_active
+    }
+    class QuestionReferenceAnswer {
+      answer_text
+      is_correct
+      position
+    }
+    class QuestionEvaluationCriterion {
+      name
+      description
+      max_points
+      position
+    }
     class AvailabilitySlot {
       starts_at
       ends_at
@@ -260,6 +280,9 @@ classDiagram
     EquivalenceRequest "1" *-- "*" EquivalenceCourse
     EquivalenceCourse "*" --> "0..1" Attachment : pièce source
     Application "1" *-- "*" Quiz
+    Program "1" *-- "*" QuestionBankQuestion
+    QuestionBankQuestion "1" *-- "*" QuestionReferenceAnswer
+    QuestionBankQuestion "1" *-- "*" QuestionEvaluationCriterion
     User "1" -- "*" AvailabilitySlot : resp. entretien
     Application "1" -- "*" Appointment
     Appointment "*" -- "0..1" AvailabilitySlot
