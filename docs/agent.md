@@ -97,8 +97,15 @@ def book_appointment(context: ToolContext, params: SlotParams):
   `GET /api/v1/agent/tools` (admin, direction, responsables) liste les outils, leur catégorie, leurs rôles, leurs
   paramètres et s'ils sont activés.
 
-Outils disponibles : `list_institutions` (SA-67). À venir : formations et frais (SA-65), évaluation du profil
-(SA-66), documents (RAG), préinscription et rendez-vous.
+Outils disponibles (tous en lecture, ouverts aux visiteurs) :
+
+| Outil | Ticket | Rôle |
+|---|---|---|
+| `list_institutions` | SA-67 | établissements couverts |
+| `search_programs` | SA-65 | formations par établissement, niveau, mot-clé (sans casse ni accents), 10 au plus |
+| `get_program` | SA-65 | détail d'une formation ; **frais officiels seulement**, toujours présentés comme indicatifs ; codes proches proposés si le code est faux |
+
+À venir : évaluation du profil (SA-66), documents (RAG), préinscription et rendez-vous.
 
 ## 5. Mémoire
 
