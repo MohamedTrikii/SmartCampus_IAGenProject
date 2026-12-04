@@ -1,8 +1,7 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
-import { chatHistory } from "@/lib/chatHistory";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { ChatMessage, listMessages, sendMessage } from "@/lib/api";
 
 const SUGGESTIONS = [
   "Quelle est la différence entre la Prépa et la Licence ?", // français
@@ -18,86 +17,25 @@ const WELCOME: ChatMessage = {
     "Ahla ! Je suis SmartCampus AI. Pose-moi tes questions sur les formations de l'IIT, de l'ISB et des écoles partenaires, en français, en tunisien ou en Arabizi.",
 };
 
-type HistoryItem = { id: string; title: string; updatedAt: string };
-
-const withoutWelcome = (messages: ChatMessage[]) => messages.filter((m) => m !== WELCOME);
-
-/** Conversations de cet appareil (localStorage) complétées par celles que le serveur connaît pour la session. */
-function mergeHistory(local: HistoryItem[], server: HistoryItem[]): HistoryItem[] {
-  const byId = new Map(local.map((c) => [c.id, c]));
-  for (const c of server) if (!byId.has(c.id)) byId.set(c.id, c);
-  return Array.from(byId.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-}
-
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = useState("");
   const [conversationId, setConversationId] = useState<string>();
-  // conversation affichée depuis le navigateur mais disparue du serveur (session expirée) : lecture seule
-  const [localOnly, setLocalOnly] = useState(false);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
   const endRef = useRef<HTMLDivElement>(null);
-  // incrémenté à chaque changement de discussion : une réponse serveur arrivée trop tard est ignorée
-  const viewSeq = useRef(0);
 
-  const refreshHistory = useCallback(() => {
-    const local = chatHistory.list().map(({ id, title, updatedAt }) => ({ id, title, updatedAt }));
-    setHistory(local);
-    listConversations()
-      .then((server) =>
-        setHistory(
-          mergeHistory(
-            local,
-            server.map((c) => ({ id: c.id, title: c.title ?? "Conversation", updatedAt: c.updated_at })),
-          ),
-        ),
-      )
-      .catch(() => undefined); // hors ligne : l'historique local suffit
-  }, []);
-
-  const openConversation = useCallback((id: string) => {
-    const seq = ++viewSeq.current;
-    setError(undefined);
-    setNotice(undefined);
-    setLocalOnly(false);
-    const cached = chatHistory.get(id);
-    // affichage immédiat depuis le navigateur, puis mise à jour depuis le serveur (source de vérité)
-    setMessages([WELCOME, ...(cached?.messages ?? [])]);
-    setConversationId(id);
-    window.history.replaceState(null, "", `/?c=${id}`);
-    listMessages(id)
-      .then((serverMessages) => {
-        if (seq !== viewSeq.current) return;
-        setMessages([WELCOME, ...serverMessages]);
-        chatHistory.save(id, serverMessages, cached?.title);
-      })
-      .catch((e: Error) => {
-        if (seq !== viewSeq.current) return;
-        if (!cached) {
-          setConversationId(undefined);
-          setError(e.message);
-        } else if (e instanceof ApiError && e.status === 0) {
-          setNotice("Serveur injoignable : discussion affichée depuis cet appareil.");
-        } else {
-          setLocalOnly(true);
-          setConversationId(undefined);
-          setNotice(
-            "Cette discussion est gardée sur cet appareil mais n'est plus disponible sur le serveur : " +
-              "ton prochain message ouvrira une nouvelle conversation.",
-          );
-        }
-      });
-  }, []);
-
-  // au chargement : /?c=<id> (lien depuis « Mon espace »), sinon la dernière discussion de cet appareil
+  // reprise d'une conversation existante : /?c=<conversation_id> (lien depuis « Mon espace »)
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("c") ?? chatHistory.lastId();
-    if (id) openConversation(id);
-    refreshHistory();
-  }, [openConversation, refreshHistory]);
+    const id = new URLSearchParams(window.location.search).get("c");
+    if (!id) return;
+    listMessages(id)
+      .then((history) => {
+        setConversationId(id);
+        setMessages([WELCOME, ...history]);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
 
   useEffect(() => {
     // accolades obligatoires : scrollIntoView renvoie une Promise dans les Chrome récents,
@@ -105,37 +43,18 @@ export default function ChatPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  function newConversation() {
-    viewSeq.current++;
-    chatHistory.forgetLast();
-    setMessages([WELCOME]);
-    setConversationId(undefined);
-    setLocalOnly(false);
-    setError(undefined);
-    setNotice(undefined);
-    window.history.replaceState(null, "", "/");
-  }
-
   async function submit(text: string) {
     const message = text.trim();
     if (!message || loading) return;
     setError(undefined);
-    setNotice(undefined);
     setInput("");
-    const base = localOnly ? [WELCOME] : messages; // l'ancienne discussion reste dans l'historique
-    setLocalOnly(false);
-    viewSeq.current++;
-    const withQuestion: ChatMessage[] = [...base, { role: "user", content: message }];
-    setMessages(withQuestion);
+    setMessages((m) => [...m, { role: "user", content: message }]);
     setLoading(true);
     try {
       const res = await sendMessage(message, conversationId);
-      const updated: ChatMessage[] = [...withQuestion, { role: "assistant", content: res.reply, language: res.language }];
       setConversationId(res.conversation_id);
-      setMessages(updated);
-      chatHistory.save(res.conversation_id, withoutWelcome(updated));
+      setMessages((m) => [...m, { role: "assistant", content: res.reply, language: res.language }]);
       window.history.replaceState(null, "", `/?c=${res.conversation_id}`);
-      refreshHistory();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -152,35 +71,8 @@ export default function ChatPage() {
     <main className="chat">
       <header>
         <h1>SmartCampus AI</h1>
-        <p>Orientation IIT · ISB · ISA · 2I2S, sans création de compte. Tes discussions restent sur cet appareil.</p>
+        <p>Orientation IIT · ISB · ISA · 2I2S — sans création de compte</p>
       </header>
-
-      <div className="history-bar">
-        {history.length > 0 && (
-          <details className="history">
-            <summary>Mes discussions ({history.length})</summary>
-            <ul>
-              {history.map((c) => (
-                <li key={c.id}>
-                  <button
-                    className={c.id === conversationId ? "active" : undefined}
-                    onClick={() => openConversation(c.id)}
-                    dir="auto"
-                  >
-                    {c.title}
-                  </button>
-                  <span className="muted">{new Date(c.updatedAt).toLocaleString("fr-FR")}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {messages.length > 1 && (
-          <button className="link" onClick={newConversation}>
-            + Nouvelle conversation
-          </button>
-        )}
-      </div>
 
       <section className="messages" aria-live="polite">
         {messages.map((m, i) => (
@@ -205,7 +97,6 @@ export default function ChatPage() {
         </div>
       )}
 
-      {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
 
       <form onSubmit={onSubmit}>

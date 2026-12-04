@@ -21,13 +21,10 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
-from app.api.routes_rules import active_rules
 from app.api.schemas import ChatIn, ChatOut, ConversationOut, MessageOut
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.models import Conversation, Message, MessageRole, Program, User, VisitorSession
-from app.db.models_rules import RuleKind
-from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
 from app.llm.language import detect_language
 
@@ -114,25 +111,6 @@ def official_context(db) -> str:
     return "CONTEXTE OFFICIEL (formations disponibles) :\n" + "\n".join(lines)
 
 
-def rules_context(db) -> str:
-    """Règles publiées par les responsables (SA-83) : informations à demander, conditions d'accès, remises."""
-    rules = active_rules(db)
-    if not rules:
-        return ""
-    text = "RÈGLES DÉFINIES PAR LES RESPONSABLES (à respecter, n'en invente aucune autre) :\n" + "\n".join(
-        describe_rule(r) for r in rules
-    )
-    needed = list(dict.fromkeys(r.field for r in rules if r.kind in (RuleKind.required_info, RuleKind.eligibility)))
-    if needed:
-        text += (
-            "\nAVANT de proposer une orientation, assure-toi de connaître : " + ", ".join(needed) + ". "
-            "S'il manque une de ces informations, pose UNE question à la fois pour l'obtenir au lieu de proposer "
-            "une formation. Présente toujours le résultat comme une pré-orientation : la décision d'admission "
-            "appartient à l'établissement."
-        )
-    return text
-
-
 @router.post("/messages", response_model=ChatOut)
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
@@ -160,9 +138,7 @@ def send_message(
     ).all()[::-1]
 
     llm_messages = [
-        {"role": "system", "content": "\n".join(
-            part for part in (SYSTEM_PROMPT, official_context(db), rules_context(db), LANG_HINT[language]) if part
-        )},
+        {"role": "system", "content": f"{SYSTEM_PROMPT}\n{official_context(db)}\n{LANG_HINT[language]}"},
         *({"role": m.role.value, "content": m.content} for m in history),
         {"role": "user", "content": payload.message},
     ]

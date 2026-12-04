@@ -99,7 +99,7 @@ Rétention : une conversation anonyme non rattachée à un compte est supprimée
    - Dossier incomplet : statut *Complément demandé*, avec notification au candidat.
    - Conditions non remplies : statut *Refusée*, avec notification.
    - Dossier conforme : statut *En attente de QCM*.
-8. **Génération du QCM** : le questionnaire s'appuie sur la banque de questions de la formation visée, avec ses réponses de référence, niveaux de difficulté et critères de notation. Il couvre trois dimensions : connaissances, motivation, besoins d'accompagnement. Une date limite est fixée.
+8. **Génération du QCM** : l'agent génère un questionnaire selon la formation visée et le profil. Il couvre trois dimensions : connaissances, motivation, besoins d'accompagnement. Une date limite est fixée.
 9. **Passage du QCM** : le candidat répond ; le système corrige automatiquement.
 10. **Préparation de l'entretien** : l'agent calcule le score et rédige une synthèse pour le responsable d'entretien (acquis, difficultés, motivations, points à approfondir). Le dossier passe au statut *Prête pour entretien*.
 

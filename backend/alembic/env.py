@@ -6,7 +6,6 @@ from sqlalchemy import engine_from_config, pool
 from app.core.config import settings
 from app.db.models import Base
 import app.db.models_workflow  # noqa: F401  (enregistre les tables des processus)
-import app.db.models_rules  # noqa: F401  (règles métier, SA-83)
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

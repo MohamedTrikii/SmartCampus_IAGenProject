@@ -10,13 +10,8 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
-def verify_password(password: str, password_hash: str | None) -> bool:
-    if not password_hash:  # compte créé avec Google / Microsoft / Facebook / LinkedIn : pas de mot de passe
-        return False
-    try:
-        return bcrypt.checkpw(password.encode(), password_hash.encode())
-    except ValueError:  # empreinte inutilisable (ex. « ! » posée par le downgrade de la migration 0005)
-        return False
+def verify_password(password: str, password_hash: str) -> bool:
+    return bcrypt.checkpw(password.encode(), password_hash.encode())
 
 
 def create_access_token(subject: str, role: str) -> str:
