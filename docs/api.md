@@ -40,10 +40,10 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND`, `REPORT_NOT_FOUND` |
 | 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE` |
 | 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
-| 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE` |
+| 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
 | 503 | `LLM_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
@@ -84,6 +84,10 @@ Navigation du navigateur (pas d'appel fetch, sauf la liste). Détails : [`connex
 | GET | `/programs/{code}` | 🌐 | détail : conditions d'accès, frais (`is_official`), débouchés, `source_url`, `data_source`, `last_synced_at` · 404 |
 | POST | `/programs` | 🔒 `admin`, `academic_iit`*, `academic_isb`* | création (saisie **manuelle**, verrouillée : `data_source=manual`) · 409 si code déjà utilisé |
 | PUT | `/programs/{code}` | 🔒 idem* | mise à jour (les frais et conditions sont remplacés) · passe la formation en `manual` |
+| GET | `/programs/{code}/courses` | 🌐 | matières officielles du programme (contenus, compétences, crédits, volume horaire) · 404 |
+| PUT | `/programs/{code}/courses` | 🔒 idem* | remplace le programme officiel des matières de la formation |
+| POST | `/programs/{code}/courses` | 🔒 idem* | ajoute une matière officielle au programme · `201` |
+| DELETE | `/programs/{code}/courses/{id}` | 🔒 idem* | supprime une matière du programme · `204` |
 
 \* un responsable IIT ne gère que les formations IIT, un responsable ISB que l'ISB (403 `OUT_OF_SCOPE` sinon) ;
 les formations ISA, 2I2S et NAU ne sont modifiables que par `admin`.
@@ -128,10 +132,15 @@ Les responsables IIT/ISB ne peuvent consulter que les dossiers liés à une form
 | POST | `/equivalences/{ref}/attachments` | 🔒 propriétaire | multipart `file` + `doc_type` (`releve_notes` ou `descriptif_matiere`) ; PDF texte, 10 Mo max → `201` dossier avec texte extrait et matières reconnues |
 | GET | `/equivalences/{ref}/attachments/{id}` | 🔒 propriétaire / responsable | télécharge le PDF après contrôle d'accès |
 | DELETE | `/equivalences/{ref}/attachments/{id}` | 🔒 propriétaire | retire une pièce du brouillon ou d'un dossier à compléter |
-| POST | `/equivalences/{ref}/courses` | 🔒 propriétaire | ajoute une matière corrigée manuellement (`name`, `grade`, `max_grade`, `credits`, `description`, pièce source facultative) |
+| POST | `/equivalences/{ref}/courses` | 🔒 propriétaire | ajoute une matière corrigée manuellement (`name`, `grade`, `max_grade`, `credits`, `hours`, `competencies`, `description`, pièce source facultative) |
 | PATCH | `/equivalences/{ref}/courses/{id}` | 🔒 propriétaire | corrige les données extraites ou saisies ; une correction marque la matière comme corrigée manuellement (`extracted=false`) |
 | DELETE | `/equivalences/{ref}/courses/{id}` | 🔒 propriétaire | retire une matière du brouillon ou d'un dossier à compléter |
 | POST | `/equivalences/{ref}/status` | 🔒 propriétaire / responsable académique / `admin` | `{"status","comment"?}` ; changements validés par `workflow.py`, historisés dans `status_history`. Le refus requiert un commentaire |
+| GET | `/equivalences/{ref}/history` | 🔒 propriétaire / responsable | historique chronologique des transitions du dossier et de ses rapports |
+| POST | `/equivalences/{ref}/reports` | 🔒 propriétaire / responsable académique / `admin` | génère un rapport de pré-analyse au statut `a_examiner` (taux indicatif, scores par matière, matières manquantes) · `201` |
+| GET | `/equivalences/{ref}/reports` | 🔒 propriétaire / responsable | liste les rapports de pré-analyse du dossier |
+| GET | `/equivalences/{ref}/reports/{report_id}` | 🔒 propriétaire / responsable | détail d'un rapport de pré-analyse |
+| POST | `/equivalences/{ref}/reports/{report_id}/decision` | 🔒 responsable académique / `admin` | `{"status" (valide, refuse), "comment"?, "finalize_request"?}` ; décision humaine uniquement via `workflow.py` |
 
 L'extraction locale ne fait pas d'OCR : un PDF numérisé sans couche texte est accepté et conservé, mais les
 matières doivent être saisies manuellement. La soumission exige au moins un relevé de notes et une matière.

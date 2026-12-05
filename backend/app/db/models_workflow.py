@@ -60,6 +60,12 @@ class EquivalenceStatus(str, enum.Enum):
     refusee = "refusee"
 
 
+class EquivalenceReportStatus(str, enum.Enum):
+    a_examiner = "a_examiner"
+    valide = "valide"
+    refuse = "refuse"
+
+
 class RecommendationStatus(str, enum.Enum):
     proposee = "proposee"  # générée par l'IA
     validee = "validee"  # confirmée par le responsable académique
@@ -226,9 +232,15 @@ class EquivalenceRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     candidate: Mapped[User] = relationship(foreign_keys=[candidate_id])
+    target_program: Mapped[Program | None] = relationship()
     attachments: Mapped[list["Attachment"]] = relationship(back_populates="equivalence_request")
     courses: Mapped[list["EquivalenceCourse"]] = relationship(
         back_populates="equivalence_request", cascade="all, delete-orphan"
+    )
+    reports: Mapped[list["EquivalenceReport"]] = relationship(
+        back_populates="equivalence_request",
+        cascade="all, delete-orphan",
+        order_by="EquivalenceReport.created_at.desc()",
     )
 
 
@@ -244,6 +256,7 @@ class EquivalenceCourse(Base):
             "(credits IS NULL OR credits > 0)",
             name="ck_equivalence_courses_grade_credits",
         ),
+        CheckConstraint("hours IS NULL OR hours > 0", name="ck_equivalence_courses_hours"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -259,12 +272,51 @@ class EquivalenceCourse(Base):
     grade: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     max_grade: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     credits: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    hours: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    competencies: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     description: Mapped[str | None] = mapped_column(Text)
     extracted: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     equivalence_request: Mapped[EquivalenceRequest] = relationship(back_populates="courses")
     source_attachment: Mapped["Attachment | None"] = relationship()
+
+
+class EquivalenceReport(Base):
+    """Rapport de pré-analyse d'équivalence (SA-72) — préparé par l'IA, décidé par un humain."""
+
+    __tablename__ = "equivalence_reports"
+    __table_args__ = (
+        CheckConstraint(
+            "indicative_rate >= 0 AND indicative_rate <= 100",
+            name="ck_equivalence_reports_indicative_rate",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    equivalence_request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("equivalence_requests.id", ondelete="CASCADE"), index=True
+    )
+    target_program_id: Mapped[int] = mapped_column(ForeignKey("programs.id"), index=True)
+    status: Mapped[EquivalenceReportStatus] = mapped_column(
+        Enum(EquivalenceReportStatus, name="equivalence_report_status"),
+        default=EquivalenceReportStatus.a_examiner,
+        index=True,
+    )
+    indicative_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    course_matches: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    missing_courses: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    summary: Mapped[str] = mapped_column(Text)
+    analysis_source: Mapped[str] = mapped_column(String(30), default="regles")
+    generated_by_model: Mapped[str | None] = mapped_column(String(100))
+    generated_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decision_comment: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    equivalence_request: Mapped[EquivalenceRequest] = relationship(back_populates="reports")
+    target_program: Mapped[Program] = relationship()
 
 
 # ---------------------------------------------------------------- pièces jointes

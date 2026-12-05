@@ -16,6 +16,7 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0007` | journal des actions de l'agent |
 | `0008` | passages RAG et embeddings (`rag_chunks`, pgvector) |
 | `0009` | matières d'équivalence et texte extrait des pièces |
+| `0010` | matières officielles des programmes (`program_courses`) et rapports de pré-analyse d'équivalence (`equivalence_reports`) |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
