@@ -112,14 +112,32 @@ Public : candidats venant d'un autre établissement qui visent une passerelle, p
 
 1. **Accès** : le candidat connecté ouvre « Demande d'équivalence ».
 2. **Saisie** : parcours académique, établissement précédent, diplômes obtenus, formation visée.
-3. **Pièces** : relevés de notes, diplômes, programmes des cours suivis.
-4. **Soumission** : le système attribue une référence `EQV-2026-xxxxxx`.
-5. **Vérification administrative** par le responsable académique.
-6. **Traitement** : dossier incomplet → *Complément demandé* ; dossier complet → évaluation.
-7. **Décision finale** : acceptée ou refusée, avec un commentaire obligatoire en cas de refus.
-8. **Notification** au candidat.
+3. **Pièces** : le candidat téléverse ses relevés et descriptifs de matières au format PDF (10 Mo maximum).
+4. **Extraction et correction** : le texte sélectionnable est extrait localement ; les lignes « matière, note/max » reconnues sont préremplies. Le candidat vérifie et corrige matières, notes, crédits et descriptifs. Un PDF numérisé sans texte reste consultable mais nécessite une saisie manuelle.
+5. **Soumission** : un relevé et au moins une matière sont obligatoires ; le système attribue une référence `EQV-AAAA-xxxxxx`.
+6. **Vérification administrative** par le responsable académique.
+7. **Traitement** : dossier incomplet → *Complément demandé* ; dossier complet → évaluation.
+8. **Décision finale** : acceptée ou refusée, avec un commentaire obligatoire en cas de refus.
+9. **Notification** au candidat.
 
 Statuts : Brouillon, Soumise, En cours de traitement, Complément demandé, Acceptée, Refusée.
+
+```mermaid
+stateDiagram-v2
+    [*] --> brouillon : candidat crée le dossier
+    brouillon --> soumise : candidat (relevé + matières requis)
+    soumise --> en_traitement : responsable académique
+    en_traitement --> complement_demande : responsable académique
+    en_traitement --> acceptee : responsable académique
+    en_traitement --> refusee : responsable académique (commentaire obligatoire)
+    complement_demande --> soumise : candidat (dossier complété)
+    acceptee --> [*]
+    refusee --> [*]
+```
+
+Les pièces et matières ne sont modifiables que dans les états *Brouillon* et *Complément demandé*.
+Chaque transition de statut est effectuée via `app/domain/workflow.py::change_status()` et inscrite dans
+`status_history`.
 
 ### P4 — Demande et gestion des rendez-vous *(complété)*
 

@@ -22,6 +22,8 @@ from langgraph.graph import END, START, StateGraph
 
 from app.llm.client import LLMClient, ToolCall
 
+MAX_CALLS_PER_STEP = 3  # un petit modèle peut demander le même outil en boucle (SA-63)
+
 
 @dataclass
 class ToolOutcome:
@@ -96,7 +98,12 @@ def build_graph(llm: LLMClient, executor: ToolExecutor, max_steps: int = 3):
     def tools(state: AgentState) -> dict:
         last = state["messages"][-1]
         messages, trace = [], []
-        for raw in last["tool_calls"]:
+        for index, raw in enumerate(last["tool_calls"]):
+            if index >= MAX_CALLS_PER_STEP:
+                # chaque tool_call_id reçoit une réponse (format OpenAI), mais les appels en trop ne sont pas exécutés
+                messages.append({"role": "tool", "tool_call_id": raw["id"],
+                                 "content": f"Erreur : {MAX_CALLS_PER_STEP} outils au plus par étape, appel ignoré."})
+                continue
             call = ToolCall(raw["id"], raw["function"]["name"], json.loads(raw["function"]["arguments"]))
             outcome = executor.execute(call)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": outcome.content})

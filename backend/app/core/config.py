@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     visitor_session_days: int = 7
     chat_history_window: int = 12  # nombre de messages renvoyés au LLM (mémoire courte)
+    upload_dir: str = "uploads"
 
     # LLM : "openai" = toute API compatible OpenAI (Ollama, vLLM, Groq...), "fake" = tests
     llm_provider: str = "openai"
@@ -27,7 +28,10 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
 
     # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
+    agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)
     agent_max_steps: int = 3
+    # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
+    agent_disabled_tools: list[str] = []
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

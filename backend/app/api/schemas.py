@@ -125,3 +125,10 @@ class MessageOut(ORM):
     content: str
     language: str | None
     created_at: datetime
+class OfficialDocumentOut(ORM):
+    id: int
+    title: str
+    doc_type: str
+    institution_id: int | None
+    source_url: str | None
+    is_validated: bool
