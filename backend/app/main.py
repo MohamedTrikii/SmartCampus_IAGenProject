@@ -10,6 +10,7 @@ from app.api import (
     routes_catalog,
     routes_chat,
     routes_documents,
+    routes_equivalences,
     routes_oauth,
     routes_question_bank,
     routes_rules,
@@ -57,3 +58,4 @@ app.include_router(routes_rules.router, prefix=API_PREFIX)
 app.include_router(routes_agent.router, prefix=API_PREFIX)
 app.include_router(routes_question_bank.router, prefix=API_PREFIX)
 app.include_router(routes_documents.router, prefix=API_PREFIX)
+app.include_router(routes_equivalences.router, prefix=API_PREFIX)

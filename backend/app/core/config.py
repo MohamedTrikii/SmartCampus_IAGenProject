@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     visitor_session_days: int = 7
     chat_history_window: int = 12  # nombre de messages renvoyés au LLM (mémoire courte)
+    upload_dir: str = "uploads"
 
     # LLM : "openai" = toute API compatible OpenAI (Ollama, vLLM, Groq...), "fake" = tests
     llm_provider: str = "openai"

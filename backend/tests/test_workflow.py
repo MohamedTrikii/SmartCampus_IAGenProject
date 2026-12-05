@@ -9,6 +9,7 @@ from app.db.models_workflow import (
     Appointment,
     AppointmentStatus as R,
     Attachment,
+    EquivalenceCourse,
     EquivalenceRequest,
     EquivalenceStatus as E,
     StatusHistory,
@@ -78,10 +79,27 @@ def test_equivalence_flow(db, application):
     )
     db.add(req)
     db.flush()
+    attachment = Attachment(
+        equivalence_request_id=req.id, doc_type="releve_notes", original_name="releve.pdf", storage_path="releve.pdf"
+    )
+    db.add(attachment)
+    db.add(EquivalenceCourse(equivalence_request_id=req.id, name="Mathématiques"))
+    db.flush()
     for status, actor in [(E.soumise, CANDIDAT), (E.en_traitement, RESPONSABLE), (E.complement_demande, RESPONSABLE),
                           (E.soumise, CANDIDAT), (E.en_traitement, RESPONSABLE), (E.acceptee, RESPONSABLE)]:
         change_status(db, req, status, actor)
     assert req.decided_at is not None
+
+
+def test_equivalence_submission_requires_transcript_and_course(db, equivalence):
+    with pytest.raises(TransitionError, match="relevé de notes"):
+        change_status(db, equivalence, E.soumise, CANDIDAT)
+
+
+def test_equivalence_refusal_requires_comment(db, equivalence):
+    equivalence.status = E.en_traitement
+    with pytest.raises(TransitionError, match="commentaire"):
+        change_status(db, equivalence, E.refusee, RESPONSABLE)
 
 
 def test_appointment_reschedule_limit(db, application):

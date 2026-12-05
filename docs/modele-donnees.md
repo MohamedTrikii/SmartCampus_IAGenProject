@@ -12,7 +12,10 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0003` | synchronisation automatique : `catalog_sync_runs`, empreintes et dates des pages, `data_source`, durée nullable |
 | `0004` | règles métier configurables |
 | `0005` | comptes de connexion externes |
-| `0006` | banque de questions, réponses de référence et critères de notation |
+| `0006` | banque de questions et critères de notation par formation |
+| `0007` | journal des actions de l'agent |
+| `0008` | passages RAG et embeddings (`rag_chunks`, pgvector) |
+| `0009` | matières d'équivalence et texte extrait des pièces |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
@@ -192,10 +195,21 @@ classDiagram
       status : EquivalenceStatus
       decided_at
     }
+    class EquivalenceCourse {
+      name
+      academic_year
+      semester
+      grade
+      max_grade
+      credits
+      description
+      extracted
+    }
     class Attachment {
       doc_type
       storage_path
       is_verified
+      extracted_text
     }
     class Quiz {
       questions : JSON
@@ -266,6 +280,8 @@ classDiagram
     User "1" -- "*" EquivalenceRequest
     Application "1" *-- "*" Attachment
     EquivalenceRequest "1" *-- "*" Attachment
+    EquivalenceRequest "1" *-- "*" EquivalenceCourse
+    EquivalenceCourse "*" --> "0..1" Attachment : pièce source
     Application "1" *-- "*" Quiz
     Program "1" *-- "*" QuestionBankQuestion
     QuestionBankQuestion "1" *-- "*" QuestionReferenceAnswer
@@ -281,6 +297,9 @@ classDiagram
 Règles d'intégrité notables :
 
 - une pièce jointe appartient **soit** à une préinscription **soit** à une équivalence (`ck_attachment_single_owner`) ;
+- un relevé d'équivalence conserve le texte PDF extrait ; les matières associées restent modifiables par le candidat ;
+- une demande d'équivalence ne peut être soumise sans un relevé de notes et au moins une matière (`workflow.py`) ;
+- les notes sont positives ou nulles, ne dépassent pas la note maximale et les crédits sont strictement positifs ;
 - un seul tarif par (formation, année universitaire, type de frais) (`uq_program_fees_program_year_type`) ;
 - `programs.duration_years` est **nullable** : une durée non écrite sur le site officiel n'est jamais inventée ;
 - les statuts ne changent que via `app/domain/workflow.py::change_status()`, qui écrit dans `status_history`.
