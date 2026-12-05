@@ -12,3 +12,4 @@ httpx==0.28.0
 pytest==8.3.4
 beautifulsoup4==4.12.3
 langgraph==1.2.25
+pgvector>=0.3,<1
