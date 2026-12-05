@@ -40,8 +40,8 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND`, `REPORT_NOT_FOUND` |
-| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND`, `REPORT_NOT_FOUND`, `INTERVIEW_SESSION_NOT_FOUND`, `APPLICATION_NOT_FOUND` |
+| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE` |
 | 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
 | 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
 | 503 | `LLM_UNAVAILABLE` |
@@ -172,6 +172,18 @@ Les réponses de référence ne sont exposées qu'à ces rôles de gestion.
 | GET | `/question-bank/{id}` | 🔒 mêmes rôles | détail de la question, réponses attendues et critères ; hors périmètre IIT/ISB retourne 404 |
 | PUT | `/question-bank/{id}` | 🔒 mêmes rôles | remplace la question et ses données de correction |
 | DELETE | `/question-bank/{id}` | 🔒 mêmes rôles | supprime la question, ses réponses de référence et critères associés |
+
+### Entretiens interactifs et rapports de compétences (SA-79, SA-80)
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| POST | `/interviews/sessions` | 🔒 `candidate` | démarre ou reprend une session pour une formation (`program_code`, `num_questions`?, `application_reference`?) · `201` |
+| GET | `/interviews/sessions` | 🔒 propriétaire / enseignants / responsables | liste les sessions d'entretien (filtrable par `status`) |
+| GET | `/interviews/sessions/{id}` | 🔒 propriétaire / enseignants / responsables | progression et question en cours (sans réponses de référence) |
+| POST | `/interviews/sessions/{id}/answers` | 🔒 propriétaire | enregistre une réponse, renvoie une relance (`follow_up`), la question suivante (`next_question`) ou le bilan final (`completed`) |
+| POST | `/interviews/sessions/{id}/abandon` | 🔒 propriétaire | abandonne une session en cours |
+| GET | `/interviews/sessions/{id}/report` | 🔒 propriétaire / enseignants / responsables | rapport de compétences de la session |
+| GET | `/interviews/reports` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb`, `interviewer` | rapports de compétences pour l'enseignant (filtres `program_code`, `has_unreliable`) |
+| GET | `/interviews/reports/{id}` | 🔒 mêmes rôles | détail d'un rapport de compétences |
 
 Dimensions : `connaissances`, `motivation`, `accompagnement`. Types : `choix_unique`, `choix_multiple`,
 `ouverte`. Difficultés : `facile`, `moyenne`, `difficile`. Les choix exigent des options uniques et des réponses

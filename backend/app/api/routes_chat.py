@@ -203,7 +203,7 @@ def send_message(
         .limit(settings.chat_history_window)
     ).all()[::-1]
 
-    context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation)
+    context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation, llm=llm)
     executor = REGISTRY.executor(context) if settings.agent_enabled else NoTools()
     with_tools = bool(executor.schemas())
 
