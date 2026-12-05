@@ -117,6 +117,83 @@ Tout en Docker : `docker compose up -d --build` (frontend :3000, backend :8000).
 
 Tests backend : `cd backend && pytest` (SQLite en mémoire, LLM et sites simulés : ni Docker ni internet).
 
+## Préparer les données RAG IIT
+
+Le pipeline Python nettoie les documents extraits et produit des chunks avec des comptes de tokens réels. Il accepte un tableau JSON (format actuel de `data/iit_documents.json`) ou un fichier JSONL. Le fichier source n'est jamais modifié.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m src.pipeline --input data/iit_documents.json --chunk-size 700 --chunk-overlap 120
+```
+
+Par défaut, le pipeline lit `data/iit_documents.json` et écrit :
+
+- `data/processed/iit_documents_cleaned.jsonl` : documents nettoyés et dédupliqués ;
+- `data/processed/iit_documents_chunked.jsonl` : chunks indexables ;
+- `data/reports/cleaning_report.json` et `data/reports/chunking_report.json` : statistiques et problèmes détectés.
+
+Options disponibles : `--min-chunk-size`, `--max-chunk-size`, `--tokenizer`, `--cleaned-output`, `--chunked-output`, `--cleaning-report` et `--chunking-report`. Le tokenizer par défaut est `cl100k_base`. Les champs de source manquants restent nuls; les URLs et métadonnées des documents fusionnés sont conservées. Les blocs HTML répétés sont retirés uniquement lorsqu'ils sont identiques; le texte utile court n'est pas éliminé par une limite de longueur arbitraire. Les sections plus courtes que le minimum configuré sont conservées lorsqu'elles ne peuvent pas être fusionnées sous la limite maximale, et sont listées dans le rapport de chunking.
+
+### Créer et alimenter le stockage vectoriel PostgreSQL/pgvector
+
+Le projet utilise PostgreSQL + pgvector (le service `db` de Docker Compose). Après avoir généré les chunks :
+
+```powershell
+# Depuis la racine du dépôt
+docker compose up -d db
+Set-Location backend
+python -m pip install -r requirements-rag.txt
+alembic upgrade head
+python -m scripts.ingest_rag
+```
+
+Le script lit `../data/processed/iit_documents_chunked.jsonl`, calcule des vecteurs normalisés de 768 dimensions avec `intfloat/multilingual-e5-base` (préfixe `passage:`), puis remplace atomiquement le corpus `iit`. Au premier lancement, Sentence Transformers télécharge le modèle. PostgreSQL conserve le texte, les métadonnées de provenance, le nom du modèle et le vecteur dans `rag_chunks`, avec un index HNSW en distance cosinus. `--model`, `--corpus`, `--device`, `--batch-size` et `--input` sont configurables; `--dry-run` valide l'entrée et la base sans calculer d'embeddings ni écrire. Seul le corpus ciblé est remplacé.
+
+Vérifier le nombre de vecteurs enregistrés :
+
+```sql
+SELECT corpus, COUNT(*) FROM rag_chunks GROUP BY corpus;
+```
+
+Pour les requêtes E5, encoder la question avec le préfixe `query:` et classer les passages par distance cosinus (`embedding <=> query_vector`).
+
+### Alternative : indexer avec ChromaDB
+
+ChromaDB et Sentence Transformers sont des dépendances facultatives pour l'étape d'indexation. Par exemple, avec `intfloat/multilingual-e5-base` (modèle multilingue couvrant le français et l'arabe) :
+
+```python
+import json
+import chromadb
+from sentence_transformers import SentenceTransformer
+from src.metadata import to_chroma_metadata
+
+with open("data/processed/iit_documents_chunked.jsonl", encoding="utf-8") as file:
+    chunks = [json.loads(line) for line in file if line.strip()]
+
+model = SentenceTransformer("intfloat/multilingual-e5-base")
+embeddings = model.encode(
+    [f"passage: {chunk['text']}" for chunk in chunks],
+    normalize_embeddings=True,
+).tolist()
+
+collection = chromadb.PersistentClient(path="./chroma").get_or_create_collection("iit")
+collection.upsert(
+    ids=[chunk["chunk_id"] for chunk in chunks],
+    documents=[chunk["text"] for chunk in chunks],
+    embeddings=embeddings,
+    metadatas=[to_chroma_metadata(chunk) for chunk in chunks],
+)
+
+# Pour ce modèle, préfixer les textes de recherche avec "query: ".
+query_embedding = model.encode(
+    ["query: Quelles sont les conditions d'admission ?"],
+    normalize_embeddings=True,
+).tolist()
+results = collection.query(query_embeddings=query_embedding, n_results=5)
+```
+
+Les mêmes préfixes `passage:` et `query:` doivent être appliqués respectivement aux documents et requêtes pour E5. `to_chroma_metadata` retire le texte et les valeurs nulles et convertit les métadonnées composites en chaînes JSON. Les documents identiques sont dédupliqués; les chunks de texte identiques partagés par plusieurs sources sont fusionnés et gardent leurs métadonnées de provenance.
+
 ## Conventions Git
 
 - Branches : `main` (stable, protégée) ← `develop` (intégration) ← `feature/SA-xx-description`
