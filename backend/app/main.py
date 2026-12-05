@@ -8,6 +8,7 @@ from app.api import (
     routes_auth,
     routes_catalog,
     routes_chat,
+    routes_documents,
     routes_oauth,
     routes_question_bank,
     routes_rules,
@@ -53,3 +54,4 @@ app.include_router(routes_chat.router, prefix=API_PREFIX)
 app.include_router(routes_admin.router, prefix=API_PREFIX)
 app.include_router(routes_rules.router, prefix=API_PREFIX)
 app.include_router(routes_question_bank.router, prefix=API_PREFIX)
+app.include_router(routes_documents.router, prefix=API_PREFIX)
