@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -158,6 +159,37 @@ class Program(Base):
         back_populates="program", cascade="all, delete-orphan"
     )
     fees: Mapped[list["ProgramFee"]] = relationship(back_populates="program", cascade="all, delete-orphan")
+    courses: Mapped[list["ProgramCourse"]] = relationship(
+        back_populates="program",
+        cascade="all, delete-orphan",
+        order_by="ProgramCourse.position, ProgramCourse.id",
+    )
+
+
+class ProgramCourse(Base):
+    """Matière / unité d'enseignement d'un programme officiel (référence pour les équivalences, SA-71)."""
+
+    __tablename__ = "program_courses"
+    __table_args__ = (
+        CheckConstraint("credits IS NULL OR credits > 0", name="ck_program_courses_credits"),
+        CheckConstraint("hours IS NULL OR hours > 0", name="ck_program_courses_hours"),
+        CheckConstraint("position >= 0", name="ck_program_courses_position"),
+        CheckConstraint("length(name) > 0", name="ck_program_courses_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    program_id: Mapped[int] = mapped_column(ForeignKey("programs.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str | None] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(200))
+    semester: Mapped[str | None] = mapped_column(String(30))
+    description: Mapped[str | None] = mapped_column(Text)
+    competencies: Mapped[list[str]] = mapped_column(JSON, default=list)
+    credits: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    hours: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    is_required: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    program: Mapped[Program] = relationship(back_populates="courses")
 
 
 class AdmissionRequirement(Base):
