@@ -12,6 +12,13 @@ ORIENTATION_GUIDE = """Parcours d'orientation (SA-66) :
 N'invente jamais une formation, une condition ou un montant qui n'est pas dans le résultat d'un outil."""
 
 
+INTERVIEW_GUIDE = """Entretien interactif (SA-79, SA-80) :
+1. Quand le candidat connecté souhaite passer un entretien pour une formation, appelle start_interview avec le code de la formation.
+2. Pose une seule question à la fois telle qu'elle est renvoyée par l'outil (avec les options si c'est un QCM), sans jamais révéler les réponses attendues.
+3. À chaque réponse du candidat, appelle submit_interview_answer : si l'outil demande une relance, pose uniquement cette relance ; sinon pose la question suivante.
+4. Quand l'entretien est terminé, présente le bilan indicatif sans prendre aucune décision d'admission ou de refus."""
+
+
 def agent_instructions() -> str:
     """Bloc ajouté au prompt système quand l'agent dispose d'outils."""
-    return "UTILISATION DES OUTILS :\n" + ORIENTATION_GUIDE
+    return "UTILISATION DES OUTILS :\n" + ORIENTATION_GUIDE + "\n\n" + INTERVIEW_GUIDE
