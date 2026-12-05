@@ -8,10 +8,11 @@ Règles :
 - une formation n'est désactivée que si sa page répond 404/410 (jamais sur une simple erreur réseau) ;
 - toutes les pages collectées sont gardées dans `official_documents` (corpus du RAG au sprint 2).
 """
+import logging
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from decimal import Decimal
-
+from urllib.error import HTTPError
 
 from app.scraping.document_changes import detect_document_change
 from fastapi import HTTPException
@@ -28,6 +29,7 @@ from app.scraping.sources import SiteSource
 from pathlib import Path
 from uuid import uuid4
 from app.services.document_indexing import index_pdf_document
+
 ChatFn = Callable[[list[dict]], str]
 COMPARED_FIELDS = ("name", "level", "duration_years", "language", "description", "career_outcomes", "source_url")
 
@@ -132,13 +134,40 @@ def _fetch_and_check_pdf(db: Session, url: str) -> tuple[str, str, bytes]:
 def sync_pdf_document(
     db: Session, url: str, title: str, storage_dir: Path
 ) -> tuple[str, int]:
-    state, digest, pdf_content = _fetch_and_check_pdf(db, url)
+    try:
+        state, digest, pdf_content = _fetch_and_check_pdf(db, url)
+    except HTTPError as exc:
+        if exc.code not in (404, 410):
+            raise
+
+        try:
+            doc = db.scalar(
+                select(OfficialDocument)
+                .where(OfficialDocument.source_url == url)
+                .with_for_update()
+            )
+            if doc is None:
+                raise
+
+            doc.http_status = exc.code
+            document_id = doc.id
+            db.execute(
+                text("DELETE FROM document_passages WHERE document_id = :document_id"),
+                {"document_id": document_id},
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        return "removed", document_id
+
     doc = db.scalar(
         select(OfficialDocument).where(OfficialDocument.source_url == url)
     )
     now = _now()
     new_path = None
-
+    previous_path = None
     try:
         if doc is None:
             doc = OfficialDocument(
@@ -150,6 +179,9 @@ def sync_pdf_document(
             db.add(doc)
 
         if state != "unchanged":
+
+            if doc.file_path:
+                 previous_path = Path(doc.file_path)
             storage_dir.mkdir(parents=True, exist_ok=True)
             new_path = storage_dir / f"{uuid4().hex}.pdf"
             new_path.write_bytes(pdf_content)
@@ -185,7 +217,25 @@ def sync_pdf_document(
             new_path.unlink(missing_ok=True)
         raise
 
+    if previous_path is not None and new_path is not None:
+        try:
+            storage_root = storage_dir.resolve()
+            old_file = previous_path.resolve()
+            current_file = new_path.resolve()
+
+            if old_file.parent == storage_root and old_file != current_file:
+                old_file.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).warning(
+                "Impossible de retirer l'ancienne version du PDF : %s",
+                previous_path,
+                exc_info=True,
+            )
+
     return state, document_id
+
+
+
 
 
 
