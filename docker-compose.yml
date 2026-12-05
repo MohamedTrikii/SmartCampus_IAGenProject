@@ -31,6 +31,7 @@ services:
     volumes:
       - ./data:/data:ro   # catalogue officiel lu par scripts/seed.py
       - ./uploads:/app/uploads  # documents déposés par les candidats
+      - official_documents_files:/documents
     depends_on:
       db: { condition: service_healthy }
 
@@ -59,3 +60,4 @@ services:
 volumes:
   pgdata:
   ollama:
+  official_documents_files:

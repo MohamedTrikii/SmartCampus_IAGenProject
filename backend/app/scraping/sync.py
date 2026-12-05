@@ -11,19 +11,20 @@ Règles :
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from decimal import Decimal
-
+from app.scraping.document_changes import detect_document_change
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
-
+from urllib.request import urlopen
 from app.api.routes_catalog import apply_program
 from app.api.schemas import ProgramIn
 from app.db.models import CatalogSyncRun, Institution, OfficialDocument, Program
 from app.scraping.extractor import ScrapedProgram, complete_with_llm, content_hash, extract_program, parse_page
 from app.scraping.fetcher import HttpGetter, SiteCrawler
 from app.scraping.sources import SiteSource
-
+from pathlib import Path
+from uuid import uuid4
 ChatFn = Callable[[list[dict]], str]
 COMPARED_FIELDS = ("name", "level", "duration_years", "language", "description", "career_outcomes", "source_url")
 
@@ -99,6 +100,73 @@ def _store_document(db: Session, inst: Institution, url: str, html: str, status:
     doc.content_hash = digest
     doc.http_status = status
     doc.last_fetched_at = now
+
+
+def _check_pdf_change(
+    db: Session, url: str, pdf_content: bytes
+) -> tuple[str, str]:
+    existing_document = db.scalar(
+        select(OfficialDocument).where(OfficialDocument.source_url == url)
+    )
+    return detect_document_change(pdf_content, existing_document)
+
+
+def _fetch_and_check_pdf(db: Session, url: str) -> tuple[str, str, bytes]:
+    max_pdf_size = 10 * 1024 * 1024
+
+    with urlopen(url, timeout=15) as response:
+        pdf_content = response.read(max_pdf_size + 1)
+
+    if len(pdf_content) > max_pdf_size:
+        raise ValueError("Le PDF dépasse 10 Mio.")
+    if not pdf_content.startswith(b"%PDF-"):
+        raise ValueError("L'URL n'a pas renvoyé un PDF.")
+
+    state, digest = _check_pdf_change(db, url, pdf_content)
+    return state, digest, pdf_content
+
+
+def sync_pdf_document(
+    db: Session, url: str, title: str, storage_dir: Path
+) -> tuple[str, int]:
+    state, digest, pdf_content = _fetch_and_check_pdf(db, url)
+    doc = db.scalar(
+        select(OfficialDocument).where(OfficialDocument.source_url == url)
+    )
+    now = _now()
+    new_path = None
+
+    try:
+        if doc is None:
+            doc = OfficialDocument(
+                source_url=url,
+                title=title,
+                doc_type="brochure",
+                created_at=now,
+            )
+            db.add(doc)
+
+        if state != "unchanged":
+            storage_dir.mkdir(parents=True, exist_ok=True)
+            new_path = storage_dir / f"{uuid4().hex}.pdf"
+            new_path.write_bytes(pdf_content)
+            doc.file_path = str(new_path)
+            doc.content_hash = digest
+            doc.last_changed_at = now
+
+        doc.last_fetched_at = now
+        doc.http_status = 200
+        db.flush()
+        document_id = doc.id
+        db.commit()
+    except Exception:
+        db.rollback()
+        if new_path is not None:
+            new_path.unlink(missing_ok=True)
+        raise
+
+    return state, document_id
+
 
 
 def sync_site(

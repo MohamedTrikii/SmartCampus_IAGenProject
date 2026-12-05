@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.3
     llm_timeout_s: float = 120.0
 
+    # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
+    agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)
+    agent_max_steps: int = 3
+    # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
+    agent_disabled_tools: list[str] = []
+
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82). Un fournisseur n'apparaît que si son
