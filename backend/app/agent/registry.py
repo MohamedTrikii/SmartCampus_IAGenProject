@@ -53,6 +53,7 @@ class ToolContext:
     user: User | None = None
     session: VisitorSession | None = None
     conversation: Conversation | None = None  # mémoire longue : conversation.memory (profil, SA-66)
+    llm: Any = None
 
     @property
     def role(self) -> str:
