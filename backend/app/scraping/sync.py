@@ -11,10 +11,12 @@ Règles :
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from decimal import Decimal
+
+
 from app.scraping.document_changes import detect_document_change
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 from urllib.request import urlopen
 from app.api.routes_catalog import apply_program
@@ -25,6 +27,7 @@ from app.scraping.fetcher import HttpGetter, SiteCrawler
 from app.scraping.sources import SiteSource
 from pathlib import Path
 from uuid import uuid4
+from app.services.document_indexing import index_pdf_document
 ChatFn = Callable[[list[dict]], str]
 COMPARED_FIELDS = ("name", "level", "duration_years", "language", "description", "career_outcomes", "source_url")
 
@@ -158,6 +161,23 @@ def sync_pdf_document(
         doc.http_status = 200
         db.flush()
         document_id = doc.id
+
+        if state != "unchanged":
+            index_pdf_document(db, document_id)
+        else:
+            has_passages = db.scalar(
+                text("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM document_passages
+                        WHERE document_id = :document_id
+                    )
+                """),
+                {"document_id": document_id},
+            )
+            if not has_passages:
+                index_pdf_document(db, document_id)
+
         db.commit()
     except Exception:
         db.rollback()
