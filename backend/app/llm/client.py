@@ -28,6 +28,10 @@ Règles :
 class LLMUnavailable(Exception):
     """Le LLM n'a pas répondu ou a renvoyé une réponse inexploitable."""
 
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code  # ex. 400 : requête refusée (modèle sans support des outils)
+
 
 @dataclass
 class ToolCall:
@@ -94,7 +98,8 @@ class LLMClient:
             if not content and not tool_calls:
                 raise ValueError("réponse vide")
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
-            raise LLMUnavailable(exc.__class__.__name__) from exc
+            status_code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            raise LLMUnavailable(exc.__class__.__name__, status_code) from exc
         return LLMResult(content, data.get("model", settings.llm_model), int((time.perf_counter() - start) * 1000),
                          tool_calls)
 

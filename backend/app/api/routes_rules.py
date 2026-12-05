@@ -65,14 +65,17 @@ class RuleOut(BaseModel):
 class ProfileIn(BaseModel):
     """Ce que le candidat a déjà dit : tout est facultatif, ce qui manque est demandé."""
 
-    bac_section: str | None = Field(default=None, max_length=100)
-    bac_average: float | None = Field(default=None, ge=0, le=20)
-    math_grade: float | None = Field(default=None, ge=0, le=20)
-    bac_year: int | None = Field(default=None, ge=1990, le=2100)
-    current_level: str | None = Field(default=None, max_length=50)
-    interests: list[str] = Field(default_factory=list)
-    city: str | None = Field(default=None, max_length=100)
-    payment_mode: str | None = Field(default=None, pattern="^(full|installments)$")
+    bac_section: str | None = Field(default=None, max_length=100,
+                                    description="Section du bac, ex. Mathématiques, Sciences expérimentales")
+    bac_average: float | None = Field(default=None, ge=0, le=20, description="Moyenne générale du bac sur 20")
+    math_grade: float | None = Field(default=None, ge=0, le=20, description="Note de mathématiques au bac sur 20")
+    bac_year: int | None = Field(default=None, ge=1990, le=2100, description="Année du bac")
+    current_level: str | None = Field(default=None, max_length=50,
+                                      description="Niveau actuel, ex. terminale, bac obtenu, licence en cours")
+    interests: list[str] = Field(default_factory=list, description="Domaines qui intéressent le candidat")
+    city: str | None = Field(default=None, max_length=100, description="Ville du candidat")
+    payment_mode: str | None = Field(default=None, pattern="^(full|installments)$",
+                                     description="full = payer tout en une fois, installments = par tranches")
 
 
 class EvaluateIn(BaseModel):
@@ -203,22 +206,30 @@ def active_rules(db) -> list[BusinessRule]:
 @router.post("/orientation/evaluate")
 def evaluate_orientation(payload: EvaluateIn, db: DbDep):
     """Pré-orientation indicative : questions encore à poser, éligibilité par formation, frais et remises."""
+    programs, missing = programs_to_evaluate(db, payload.program_codes, payload.institution_code,
+                                             payload.program_level)
+    if missing:
+        raise ApiError(status.HTTP_404_NOT_FOUND, f"Formations introuvables : {', '.join(missing)}",
+                       "PROGRAM_NOT_FOUND")
+    return EVALUATION.dump_python(evaluate(active_rules(db), payload.profile.model_dump(), programs), mode="json")
+
+
+def programs_to_evaluate(db, program_codes: list[str] | None = None, institution_code: str | None = None,
+                         program_level: ProgramLevel | None = None) -> tuple[list[Program], list[str]]:
+    """Formations actives filtrées, et codes demandés introuvables (partagé avec l'outil de l'agent, SA-66)."""
+    codes = [c.strip().upper() for c in program_codes or []]
     query = (
         select(Program).where(Program.is_active.is_(True))
         .options(selectinload(Program.institution), selectinload(Program.fees))
         .order_by(Program.code)
     )
-    if payload.program_codes:
-        query = query.where(Program.code.in_(payload.program_codes))
-    if payload.institution_code:
+    if codes:
+        query = query.where(Program.code.in_(codes))
+    if institution_code:
         query = query.join(Institution, Program.institution_id == Institution.id).where(
-            Institution.code == payload.institution_code.upper())
-    if payload.program_level:
-        query = query.where(Program.level == payload.program_level)
-    programs = db.scalars(query).all()
-    if payload.program_codes and len(programs) != len(set(payload.program_codes)):
-        found = {p.code for p in programs}
-        missing = [c for c in payload.program_codes if c not in found]
-        raise ApiError(status.HTTP_404_NOT_FOUND, f"Formations introuvables : {', '.join(missing)}",
-                       "PROGRAM_NOT_FOUND")
-    return EVALUATION.dump_python(evaluate(active_rules(db), payload.profile.model_dump(), programs), mode="json")
+            Institution.code == institution_code.strip().upper())
+    if program_level:
+        query = query.where(Program.level == program_level)
+    programs = list(db.scalars(query).all())
+    found = {p.code for p in programs}
+    return programs, [c for c in dict.fromkeys(codes) if c not in found]

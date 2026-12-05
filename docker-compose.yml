@@ -30,6 +30,7 @@ services:
     ports: ["8000:8000"]
     volumes:
       - ./data:/data:ro   # catalogue officiel lu par scripts/seed.py
+      - official_documents_files:/documents
     depends_on:
       db: { condition: service_healthy }
 
@@ -58,3 +59,4 @@ services:
 volumes:
   pgdata:
   ollama:
+  official_documents_files:

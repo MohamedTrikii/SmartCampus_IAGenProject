@@ -145,6 +145,12 @@ Dimensions : `connaissances`, `motivation`, `accompagnement`. Types : `choix_uni
 de référence correspondantes ; une question à choix unique a exactement une réponse correcte. Une question
 ouverte exige au moins un critère, et la somme de leurs points doit égaler le barème maximal.
 
+### Agent (SA-67)
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/agent/tools` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb` | outils de l'agent : `name`, `description`, `kind` (read, action), `roles` (`visitor` = sans compte), `enabled` (`AGENT_DISABLED_TOOLS`), `confirmation`, `parameters` (schéma JSON). Voir [`agent.md`](agent.md). |
+| GET | `/agent/tool-calls?tool=&status=&limit=50` | 🔒 `admin`, `direction` | journal des appels d'outils (SA-63), plus récents d'abord : `role`, `tool`, `kind`, `arguments`, `status` (executed, refused, invalid, error, pending_confirmation, confirmed, cancelled, expired), `result` (résumé), `conversation_id`, `created_at` |
+
 ## Sprints suivants — routes réservées (ne pas réutiliser ces chemins)
 
 | Route | Epic prévue |
