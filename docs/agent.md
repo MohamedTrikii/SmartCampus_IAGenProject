@@ -76,21 +76,102 @@ Chaque outil déclare (registre SA-67) : un nom, une description pour le LLM, un
 (pydantic), les rôles autorisés, sa catégorie (lecture ou action). Le LLM ne voit que les outils de son rôle :
 un visiteur anonyme ne voit pas les outils réservés aux candidats connectés.
 
+**Déclarer un outil** (registre `app/agent/registry.py`, un module par domaine dans `app/agent/tools/`) :
+
+```python
+class SlotParams(BaseModel):
+    slot: str = Field(description="Créneau choisi, ex. 2026-12-10 10:00")
+
+@REGISTRY.tool("book_appointment", "Réserve un rendez-vous d'orientation", params=SlotParams,
+               kind=ToolKind.action, roles=SIGNED_IN,
+               confirmation="Je réserve le créneau du {slot} : tu confirmes ?")
+def book_appointment(context: ToolContext, params: SlotParams):
+    ...  # appelle le service métier (SA-75) avec context.db et context.user
+```
+
+- `roles` : `EVERYONE` (par défaut, visiteurs compris), `SIGNED_IN` (comptes connectés) ou un ensemble de rôles.
+- Une action sans `confirmation` est refusée au démarrage. Ses paramètres sont validés avant de poser la question.
+- Les erreurs (outil inconnu, rôle non autorisé, paramètres invalides, outil en panne) sont renvoyées au LLM sous
+  forme de message, pour qu'il corrige ou réponde sans l'outil : la conversation n'échoue pas.
+- Configuration : `AGENT_DISABLED_TOOLS` (liste JSON) coupe un outil sans toucher au code.
+  `GET /api/v1/agent/tools` (admin, direction, responsables) liste les outils, leur catégorie, leurs rôles, leurs
+  paramètres et s'ils sont activés.
+
+Outils disponibles (tous en lecture, ouverts aux visiteurs) :
+
+| Outil | Ticket | Rôle |
+|---|---|---|
+| `list_institutions` | SA-67 | établissements couverts |
+| `search_programs` | SA-65 | formations par établissement, niveau, mot-clé (sans casse ni accents), 10 au plus |
+| `get_program` | SA-65 | détail d'une formation ; **frais officiels seulement**, toujours présentés comme indicatifs ; codes proches proposés si le code est faux |
+| `evaluate_orientation` | SA-66 | applique les règles des responsables au profil : questions à poser, éligibilité par formation (avec la raison officielle), frais après remise ; retient le profil dans la conversation |
+
+À venir : documents (RAG), préinscription et rendez-vous.
+
 ## 5. Mémoire
 
 - **Courte** : les `CHAT_HISTORY_WINDOW` derniers messages, comme au Sprint 1.
-- **Longue** : le profil du candidat (section, moyenne, intérêts…) dans `conversations.memory`, rempli au fil de la
-  conversation et transmis à l'outil `evaluate_orientation` (SA-66). Les questions manquantes viennent des règles
+- **Longue** : le profil du candidat (section, moyenne, intérêts…) dans `conversations.memory["profile"]`. À chaque
+  appel, `evaluate_orientation` fusionne ce que le candidat vient de dire avec ce qui est déjà retenu (la nouvelle
+  réponse l'emporte) : le candidat n'a pas à tout répéter. Le profil ne contient que des informations scolaires,
+  aucune donnée d'identité (règle n°7 de l'architecture). Les questions manquantes viennent des règles
   `required_info` des responsables (SA-83).
+
+**Parcours d'orientation** (SA-66, consigne `app/agent/prompts.py`) : appeler `evaluate_orientation` → s'il reste
+des questions, poser seulement la première → sinon proposer au plus 3 formations éligibles en expliquant pourquoi,
+donner la raison officielle pour une formation non éligible → finir par l'avertissement « pré-orientation ».
 
 ## 6. Intégration dans l'API
 
-- L'API ne change pas : `POST /chat/messages` garde son contrat (`docs/api.md`). Le graphe remplace l'appel direct
-  au LLM dans la route (SA-62).
+- L'API ne change pas : `POST /chat/messages` garde son contrat (`docs/api.md`). Depuis SA-62, la route lance le
+  graphe avec les outils autorisés pour l'identité (visiteur, candidat…) et la conversation en cours.
+- Prompt système : consignes du chat, contexte officiel (catalogue), règles des responsables, consignes
+  d'utilisation des outils (`app/agent/prompts.py`), langue du candidat. Le catalogue reste dans le prompt : si le
+  modèle n'appelle pas d'outil, il garde les mêmes informations qu'au Sprint 1.
+- Seuls le message du candidat et la réponse finale sont enregistrés (avec la latence totale) ; les échanges avec
+  les outils ne sont pas rejoués dans l'historique.
+- Une action en attente est gardée dans `conversations.memory["pending_action"]` (exécution après accord, § 6 bis).
+- **Repli** : `AGENT_ENABLED=false` revient au chat du Sprint 1. Si le modèle refuse les outils (Ollama répond 400
+  pour un modèle sans support des outils), le même message est rejoué sans outils. Si le LLM est injoignable : 503,
+  rien n'est enregistré.
 - Sans outil disponible (`NoTools`), l'agent se comporte exactement comme le chat du Sprint 1.
-- Les appels d'outils seront journalisés (nom, arguments, résultat résumé) pour le suivi et la soutenance (SA-63).
 - LangGraph installe `langsmith`, mais aucune donnée n'est envoyée : le traçage LangSmith ne s'active qu'avec des
   variables `LANGSMITH_*`, que le projet ne définit pas.
+
+## 6 bis. Sécurité des actions (SA-63)
+
+```mermaid
+sequenceDiagram
+    actor C as Candidat
+    participant B as Backend
+    participant L as LLM
+    C->>B: « réserve-moi lundi 10h »
+    B->>L: conversation + outils autorisés
+    L-->>B: demande book_appointment(slot)
+    B->>B: contrôles (rôle, outil activé, paramètres) · journal « pending_confirmation »
+    B-->>C: « Je réserve le lundi 10h : tu confirmes ? » (rien n'est exécuté)
+    C->>B: « ey behi »
+    B->>B: le BACKEND reconnaît l'accord · refait tous les contrôles · exécute · journal « confirmed »
+    B->>L: « le candidat a confirmé, résultat : … »
+    L-->>C: « C'est réservé pour lundi 10h. »
+```
+
+- **L'accord est reconnu par le backend, pas par le LLM** (`app/agent/security.py`) : réponse courte (5 mots au
+  plus) faite uniquement de mots d'accord en français, tunisien, Arabizi ou arabe (« oui », « d'accord », « ey »,
+  « behi », « mrigel », « نعم », « باهي »…). Dans le doute (« oui mais c'est combien ? »), l'action n'est **pas**
+  exécutée.
+- Refus (« non », « la », « laisse tomber », « لا »…), autre sujet, ou plus de **10 minutes** : l'action est
+  abandonnée. Une action n'est jamais exécutée deux fois (elle est retirée de la mémoire dès la réponse).
+- Au moment d'exécuter, **tous les contrôles sont refaits** : le rôle a pu changer (déconnexion), l'outil a pu être
+  coupé (`AGENT_DISABLED_TOOLS`), et les arguments stockés ne sont pas une source de confiance.
+- Les décisions officielles restent impossibles : les services appelés par les outils passent par
+  `change_status()` avec l'acteur `agent_ia`, que `workflow.py` exclut de toute acceptation, refus ou inscription.
+- Limites : 3 appels d'outils au plus par étape (les suivants sont ignorés), arguments de 2 000 caractères au plus,
+  `AGENT_MAX_STEPS` étapes par message.
+- **Journal** (`agent_tool_calls`) : chaque appel avec le rôle, l'outil, les arguments, un résumé du résultat et son
+  statut (`executed`, `refused`, `invalid`, `error`, `pending_confirmation`, `confirmed`, `cancelled`, `expired`).
+  Consultable par l'admin et la direction : `GET /api/v1/agent/tool-calls`. Si le LLM tombe en panne après une
+  confirmation, tout est annulé (rien n'est enregistré) et le candidat peut redire « oui ».
 
 ## 7. Risques et mesures
 

@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     routes_admin,
+    routes_agent,
     routes_auth,
     routes_catalog,
     routes_chat,
@@ -53,5 +54,6 @@ app.include_router(routes_catalog.router, prefix=API_PREFIX)
 app.include_router(routes_chat.router, prefix=API_PREFIX)
 app.include_router(routes_admin.router, prefix=API_PREFIX)
 app.include_router(routes_rules.router, prefix=API_PREFIX)
+app.include_router(routes_agent.router, prefix=API_PREFIX)
 app.include_router(routes_question_bank.router, prefix=API_PREFIX)
 app.include_router(routes_documents.router, prefix=API_PREFIX)
