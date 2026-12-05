@@ -73,6 +73,24 @@ class QuizStatus(str, enum.Enum):
     expire = "expire"
 
 
+class QuestionDimension(str, enum.Enum):
+    connaissances = "connaissances"
+    motivation = "motivation"
+    accompagnement = "accompagnement"
+
+
+class QuestionType(str, enum.Enum):
+    choix_unique = "choix_unique"
+    choix_multiple = "choix_multiple"
+    ouverte = "ouverte"
+
+
+class QuestionDifficulty(str, enum.Enum):
+    facile = "facile"
+    moyenne = "moyenne"
+    difficile = "difficile"
+
+
 class AppointmentStatus(str, enum.Enum):
     en_attente = "en_attente"
     confirme = "confirme"
@@ -209,6 +227,44 @@ class EquivalenceRequest(Base):
 
     candidate: Mapped[User] = relationship(foreign_keys=[candidate_id])
     attachments: Mapped[list["Attachment"]] = relationship(back_populates="equivalence_request")
+    courses: Mapped[list["EquivalenceCourse"]] = relationship(
+        back_populates="equivalence_request", cascade="all, delete-orphan"
+    )
+
+
+class EquivalenceCourse(Base):
+    """Matière suivie, extraite d'un relevé puis vérifiable/corrigeable par le candidat."""
+
+    __tablename__ = "equivalence_courses"
+    __table_args__ = (
+        CheckConstraint(
+            "(grade IS NULL OR grade >= 0) AND "
+            "(max_grade IS NULL OR max_grade > 0) AND "
+            "(grade IS NULL OR max_grade IS NULL OR grade <= max_grade) AND "
+            "(credits IS NULL OR credits > 0)",
+            name="ck_equivalence_courses_grade_credits",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    equivalence_request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("equivalence_requests.id", ondelete="CASCADE"), index=True
+    )
+    source_attachment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    academic_year: Mapped[str | None] = mapped_column(String(9))
+    semester: Mapped[str | None] = mapped_column(String(30))
+    grade: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    max_grade: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    credits: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    description: Mapped[str | None] = mapped_column(Text)
+    extracted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    equivalence_request: Mapped[EquivalenceRequest] = relationship(back_populates="courses")
+    source_attachment: Mapped["Attachment | None"] = relationship()
 
 
 # ---------------------------------------------------------------- pièces jointes
@@ -236,6 +292,7 @@ class Attachment(Base):
     mime_type: Mapped[str | None] = mapped_column(String(100))
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    extracted_text: Mapped[str | None] = mapped_column(Text)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     application: Mapped[Application | None] = relationship(back_populates="attachments")
@@ -262,6 +319,79 @@ class Quiz(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     application: Mapped[Application] = relationship(back_populates="quizzes")
+
+
+class QuestionBankQuestion(Base):
+    """Question réutilisable et barémée dans le contexte d'une formation."""
+
+    __tablename__ = "question_bank_questions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    program_id: Mapped[int] = mapped_column(ForeignKey("programs.id", ondelete="CASCADE"), index=True)
+    dimension: Mapped[QuestionDimension] = mapped_column(
+        Enum(QuestionDimension, name="question_dimension"), index=True
+    )
+    question_type: Mapped[QuestionType] = mapped_column(Enum(QuestionType, name="question_type"))
+    difficulty: Mapped[QuestionDifficulty] = mapped_column(
+        Enum(QuestionDifficulty, name="question_difficulty"), index=True
+    )
+    prompt: Mapped[str] = mapped_column(Text)
+    options: Mapped[list[str]] = mapped_column(JSON, default=list)
+    max_score: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    program: Mapped[Program] = relationship()
+    reference_answers: Mapped[list["QuestionReferenceAnswer"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="QuestionReferenceAnswer.position"
+    )
+    criteria: Mapped[list["QuestionEvaluationCriterion"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="QuestionEvaluationCriterion.position"
+    )
+
+
+class QuestionReferenceAnswer(Base):
+    """Réponse de référence (ou réponse acceptable) pour une question de la banque."""
+
+    __tablename__ = "question_reference_answers"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="ck_question_reference_answers_position"),
+        CheckConstraint("length(answer_text) > 0", name="ck_question_reference_answers_text"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    question_id: Mapped[int] = mapped_column(
+        ForeignKey("question_bank_questions.id", ondelete="CASCADE"), index=True
+    )
+    answer_text: Mapped[str] = mapped_column(Text)
+    is_correct: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    question: Mapped[QuestionBankQuestion] = relationship(back_populates="reference_answers")
+
+
+class QuestionEvaluationCriterion(Base):
+    """Critère de correction et nombre maximal de points attribués."""
+
+    __tablename__ = "question_evaluation_criteria"
+    __table_args__ = (
+        CheckConstraint("max_points > 0", name="ck_question_evaluation_criteria_max_points"),
+        CheckConstraint("position >= 0", name="ck_question_evaluation_criteria_position"),
+        CheckConstraint("length(name) > 0", name="ck_question_evaluation_criteria_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    question_id: Mapped[int] = mapped_column(
+        ForeignKey("question_bank_questions.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(150))
+    description: Mapped[str] = mapped_column(Text)
+    max_points: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    question: Mapped[QuestionBankQuestion] = relationship(back_populates="criteria")
 
 
 # ---------------------------------------------------------------- rendez-vous & entretien

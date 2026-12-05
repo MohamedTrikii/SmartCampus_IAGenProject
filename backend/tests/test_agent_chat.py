@@ -1,0 +1,133 @@
+"""SA-62 : l'agent branché sur POST /chat/messages (sélection et appel des outils), contrat d'API inchangé."""
+import pytest
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from app.agent.registry import SIGNED_IN, EVERYONE, ToolKind
+from app.agent.tools import REGISTRY
+from app.core.config import settings
+from app.db.models import Conversation, Message
+from app.llm.client import LLMClient, LLMResult, LLMUnavailable, ToolCall, get_llm
+from app.main import app
+from tests.test_agent_graph import ScriptedLLM
+
+API = "/api/v1"
+
+
+def use(llm):
+    app.dependency_overrides[get_llm] = lambda: llm
+    return llm
+
+
+@pytest.fixture(autouse=True)
+def restore_llm():
+    yield
+    app.dependency_overrides.pop(get_llm, None)
+
+
+def send(client, session_id, message, conversation_id=None):
+    r = client.post(f"{API}/chat/messages", json={"message": message, "conversation_id": conversation_id},
+                    headers={"X-Session-Id": session_id})
+    return r
+
+
+def test_agent_calls_a_tool_then_answers(client, session_id, db):
+    llm = use(ScriptedLLM(LLMResult("", "qwen", 900, [ToolCall("c1", "search_programs", {"level": "prepa"})]),
+                          LLMResult("La prépa de l'IIT dure 2 ans.", "qwen", 1100)))
+    r = send(client, session_id, "chnowa el prepa eli 3andkom ?")
+    assert r.status_code == 200 and r.json()["reply"] == "La prépa de l'IIT dure 2 ans."
+    assert set(r.json()) == {"conversation_id", "reply", "language"}  # contrat de l'API inchangé
+
+    messages, tools = llm.calls[0]
+    assert "search_programs" in {t["function"]["name"] for t in tools}
+    assert "UTILISATION DES OUTILS" in messages[0]["content"]
+    assert '"IIT-PREPA"' in llm.calls[1][0][-1]["content"]  # résultat de l'outil renvoyé au LLM
+    # seuls le message du candidat et la réponse finale sont enregistrés, avec la latence totale
+    saved = db.scalars(select(Message).order_by(Message.created_at)).all()
+    assert [(m.role.value, m.content) for m in saved] == [("user", "chnowa el prepa eli 3andkom ?"),
+                                                          ("assistant", "La prépa de l'IIT dure 2 ans.")]
+    assert saved[1].latency_ms == 2000 and saved[1].model == "qwen"
+
+
+def test_history_does_not_contain_tool_messages(client, session_id):
+    llm = use(ScriptedLLM(LLMResult("", "qwen", 1, [ToolCall("c1", "list_institutions", {})]),
+                          LLMResult("IIT et ISB.", "qwen", 1), LLMResult("Avec plaisir.", "qwen", 1)))
+    cid = send(client, session_id, "quelles écoles ?").json()["conversation_id"]
+    send(client, session_id, "merci", cid)
+    assert [m["role"] for m in llm.calls[2][0]] == ["system", "user", "assistant", "user"]
+
+
+def test_agent_disabled_is_the_sprint1_chat(client, session_id, monkeypatch):
+    monkeypatch.setattr(settings, "agent_enabled", False)
+    llm = use(ScriptedLLM(LLMResult("Bonjour", "qwen", 1)))
+    assert send(client, session_id, "salut").json()["reply"] == "Bonjour"
+    assert llm.calls[0][1] is None and "UTILISATION DES OUTILS" not in llm.calls[0][0][0]["content"]
+
+
+def test_model_without_tool_support_falls_back(client, session_id):
+    class NoToolsModel(LLMClient):
+        def __init__(self):
+            super().__init__("fake")
+            self.calls = []
+
+        def chat(self, messages, tools=None):
+            self.calls.append(tools)
+            if tools:
+                raise LLMUnavailable("HTTPStatusError", 400)  # Ollama : « model does not support tools »
+            return LLMResult("Réponse sans outils", "petit-modele", 1)
+
+    llm = use(NoToolsModel())
+    r = send(client, session_id, "salut")
+    assert r.status_code == 200 and r.json()["reply"] == "Réponse sans outils"
+    assert llm.calls[0] is not None and llm.calls[1] is None
+
+
+def test_llm_down_is_503_and_nothing_saved(client, session_id, db):
+    class Down(LLMClient):
+        def chat(self, messages, tools=None):
+            raise LLMUnavailable("ConnectError")
+
+    use(Down("openai"))
+    r = send(client, session_id, "salut")
+    assert r.status_code == 503 and r.json()["code"] == "LLM_UNAVAILABLE"
+    assert db.scalars(select(Message)).all() == []
+
+
+def test_profile_from_orientation_tool_is_saved(client, session_id, db):
+    use(ScriptedLLM(LLMResult("", "qwen", 1, [ToolCall("c1", "evaluate_orientation",
+                                                       {"bac_section": "Mathématiques", "bac_average": 15})]),
+                    LLMResult("Tu peux viser la prépa.", "qwen", 1)))
+    send(client, session_id, "3andi bac math b 15")
+    db.expire_all()
+    assert db.scalar(select(Conversation)).memory["profile"] == {"bac_section": "Mathématiques", "bac_average": 15}
+
+
+class SlotParams(BaseModel):
+    slot: str
+
+
+@pytest.fixture()
+def demo_action():
+    """Action de démonstration (les vraies arrivent avec les services de préinscription et de rendez-vous)."""
+    REGISTRY.tool("demo_booking", "Réserve un créneau (test)", params=SlotParams, kind=ToolKind.action,
+                  roles=EVERYONE, confirmation="Je réserve le {slot} : tu confirmes ?")(lambda c, p: "réservé")
+    yield
+    del REGISTRY.tools["demo_booking"]
+
+
+def test_action_waits_for_confirmation(client, session_id, db, demo_action):
+    llm = use(ScriptedLLM(LLMResult("", "qwen", 1, [ToolCall("c1", "demo_booking", {"slot": "lundi 10h"})])))
+    r = send(client, session_id, "réserve-moi lundi 10h")
+    assert r.json()["reply"] == "Je réserve le lundi 10h : tu confirmes ?" and len(llm.calls) == 1
+    db.expire_all()
+    pending = db.scalar(select(Conversation)).memory["pending_action"]
+    assert pending["name"] == "demo_booking" and pending["arguments"] == {"slot": "lundi 10h"}
+    assert "created_at" in pending  # pour l'expiration de la confirmation (SA-63)
+
+
+def test_signed_in_tools_are_hidden_from_visitors(client, session_id, demo_action):
+    REGISTRY.tools["demo_booking"] = REGISTRY.tools["demo_booking"].__class__(
+        **{**REGISTRY.tools["demo_booking"].__dict__, "roles": SIGNED_IN})
+    llm = use(ScriptedLLM(LLMResult("Connecte-toi d'abord.", "qwen", 1)))
+    send(client, session_id, "réserve-moi lundi 10h")
+    assert "demo_booking" not in {t["function"]["name"] for t in llm.calls[0][1]}

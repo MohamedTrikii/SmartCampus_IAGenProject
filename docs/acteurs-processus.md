@@ -99,7 +99,7 @@ Rétention : une conversation anonyme non rattachée à un compte est supprimée
    - Dossier incomplet : statut *Complément demandé*, avec notification au candidat.
    - Conditions non remplies : statut *Refusée*, avec notification.
    - Dossier conforme : statut *En attente de QCM*.
-8. **Génération du QCM** : l'agent génère un questionnaire selon la formation visée et le profil. Il couvre trois dimensions : connaissances, motivation, besoins d'accompagnement. Une date limite est fixée.
+8. **Génération du QCM** : le questionnaire s'appuie sur la banque de questions de la formation visée, avec ses réponses de référence, niveaux de difficulté et critères de notation. Il couvre trois dimensions : connaissances, motivation, besoins d'accompagnement. Une date limite est fixée.
 9. **Passage du QCM** : le candidat répond ; le système corrige automatiquement.
 10. **Préparation de l'entretien** : l'agent calcule le score et rédige une synthèse pour le responsable d'entretien (acquis, difficultés, motivations, points à approfondir). Le dossier passe au statut *Prête pour entretien*.
 
@@ -112,14 +112,32 @@ Public : candidats venant d'un autre établissement qui visent une passerelle, p
 
 1. **Accès** : le candidat connecté ouvre « Demande d'équivalence ».
 2. **Saisie** : parcours académique, établissement précédent, diplômes obtenus, formation visée.
-3. **Pièces** : relevés de notes, diplômes, programmes des cours suivis.
-4. **Soumission** : le système attribue une référence `EQV-2026-xxxxxx`.
-5. **Vérification administrative** par le responsable académique.
-6. **Traitement** : dossier incomplet → *Complément demandé* ; dossier complet → évaluation.
-7. **Décision finale** : acceptée ou refusée, avec un commentaire obligatoire en cas de refus.
-8. **Notification** au candidat.
+3. **Pièces** : le candidat téléverse ses relevés et descriptifs de matières au format PDF (10 Mo maximum).
+4. **Extraction et correction** : le texte sélectionnable est extrait localement ; les lignes « matière, note/max » reconnues sont préremplies. Le candidat vérifie et corrige matières, notes, crédits et descriptifs. Un PDF numérisé sans texte reste consultable mais nécessite une saisie manuelle.
+5. **Soumission** : un relevé et au moins une matière sont obligatoires ; le système attribue une référence `EQV-AAAA-xxxxxx`.
+6. **Vérification administrative** par le responsable académique.
+7. **Traitement** : dossier incomplet → *Complément demandé* ; dossier complet → évaluation.
+8. **Décision finale** : acceptée ou refusée, avec un commentaire obligatoire en cas de refus.
+9. **Notification** au candidat.
 
 Statuts : Brouillon, Soumise, En cours de traitement, Complément demandé, Acceptée, Refusée.
+
+```mermaid
+stateDiagram-v2
+    [*] --> brouillon : candidat crée le dossier
+    brouillon --> soumise : candidat (relevé + matières requis)
+    soumise --> en_traitement : responsable académique
+    en_traitement --> complement_demande : responsable académique
+    en_traitement --> acceptee : responsable académique
+    en_traitement --> refusee : responsable académique (commentaire obligatoire)
+    complement_demande --> soumise : candidat (dossier complété)
+    acceptee --> [*]
+    refusee --> [*]
+```
+
+Les pièces et matières ne sont modifiables que dans les états *Brouillon* et *Complément demandé*.
+Chaque transition de statut est effectuée via `app/domain/workflow.py::change_status()` et inscrite dans
+`status_history`.
 
 ### P4 — Demande et gestion des rendez-vous *(complété)*
 

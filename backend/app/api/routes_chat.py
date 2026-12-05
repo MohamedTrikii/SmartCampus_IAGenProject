@@ -1,7 +1,8 @@
 """Conversation multi-tours avec mémoire (SA-35), accessible sans compte (SA-24) ou connecté (SA-27).
 
 - Mémoire courte : les N derniers messages (CHAT_HISTORY_WINDOW) sont renvoyés au LLM à chaque tour.
-- Mémoire longue : `conversations.memory` (profil structuré) sera remplie par l'agent au sprint suivant.
+- Mémoire longue : `conversations.memory` (profil scolaire) remplie par l'agent (SA-66).
+- Agent (SA-62) : le LLM peut appeler les outils du registre (docs/agent.md) ; AGENT_ENABLED=false = Sprint 1.
 - Contexte officiel : en attendant le RAG, les formations actives (et leurs frais officiels) sont injectées.
 
 Qui voit quoi :
@@ -10,6 +11,7 @@ Qui voit quoi :
 - JWT + X-Session-Id non rattaché               → la session est rattachée au compte ;
 - session rattachée à un compte SANS son JWT    → 401 (après déconnexion, le poste ne montre plus l'historique).
 """
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -19,16 +21,25 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.agent.graph import NoTools, run_agent
+from app.agent.prompts import agent_instructions
+from app.agent.registry import RegistryExecutor, ToolContext
+from app.agent.security import PENDING_KEY, new_pending, resolve_pending
+from app.agent.tools import REGISTRY
 from app.api.deps import DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
+from app.api.routes_rules import active_rules
 from app.api.schemas import ChatIn, ChatOut, ConversationOut, MessageOut
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.models import Conversation, Message, MessageRole, Program, User, VisitorSession
+from app.db.models_rules import RuleKind
+from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
 from app.llm.language import detect_language
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+log = logging.getLogger("smartcampus.chat")
 
 LANG_HINT = {
     "fr": "Le candidat écrit en français : réponds en français.",
@@ -111,6 +122,61 @@ def official_context(db) -> str:
     return "CONTEXTE OFFICIEL (formations disponibles) :\n" + "\n".join(lines)
 
 
+def rules_context(db) -> str:
+    """Règles publiées par les responsables (SA-83) : informations à demander, conditions d'accès, remises."""
+    rules = active_rules(db)
+    if not rules:
+        return ""
+    text = "RÈGLES DÉFINIES PAR LES RESPONSABLES (à respecter, n'en invente aucune autre) :\n" + "\n".join(
+        describe_rule(r) for r in rules
+    )
+    needed = list(dict.fromkeys(r.field for r in rules if r.kind in (RuleKind.required_info, RuleKind.eligibility)))
+    if needed:
+        text += (
+            "\nAVANT de proposer une orientation, assure-toi de connaître : " + ", ".join(needed) + ". "
+            "S'il manque une de ces informations, pose UNE question à la fois pour l'obtenir au lieu de proposer "
+            "une formation. Présente toujours le résultat comme une pré-orientation : la décision d'admission "
+            "appartient à l'établissement."
+        )
+    return text
+
+
+def _pending_action_note(conversation: Conversation, executor, message: str) -> str:
+    """Action en attente : c'est le backend qui décide si ce message est un « oui » (SA-63), jamais le LLM.
+    L'action est retirée de la mémoire dans tous les cas (exécutée, refusée, expirée ou ignorée)."""
+    pending = (conversation.memory or {}).get(PENDING_KEY)
+    if not pending:
+        return ""
+    conversation.memory = {k: v for k, v in conversation.memory.items() if k != PENDING_KEY}
+    if not isinstance(executor, RegistryExecutor):  # agent désactivé : l'action est simplement abandonnée
+        return ""
+    return "SUIVI DE L'ACTION : " + resolve_pending(executor, pending, message).note
+
+
+def _llm_down(db, exc: LLMUnavailable) -> ApiError:
+    db.rollback()  # rien n'est enregistré, pas même une action confirmée : le candidat pourra redire « oui »
+    return ApiError(status.HTTP_503_SERVICE_UNAVAILABLE, f"LLM indisponible ({exc}), réessayez plus tard",
+                    "LLM_UNAVAILABLE")
+
+
+def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: list[dict], executor,
+            with_tools: bool):
+    """Lance l'agent ; si le modèle refuse les outils (HTTP 400), rejoue sans outils (comportement du Sprint 1)."""
+    def messages(parts):
+        return [{"role": "system", "content": "\n".join(p for p in parts if p)}, *conversation_messages]
+
+    try:
+        return run_agent(llm, messages(system_parts), executor, settings.agent_max_steps)
+    except LLMUnavailable as exc:
+        if not (with_tools and exc.status_code == 400):
+            raise _llm_down(db, exc)
+        log.warning("le modèle refuse les outils (%s) : réponse sans outils", exc)
+    try:
+        return run_agent(llm, messages([p for p in system_parts if p != agent_instructions()]), NoTools())
+    except LLMUnavailable as exc:
+        raise _llm_down(db, exc)
+
+
 @router.post("/messages", response_model=ChatOut)
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
@@ -137,17 +203,21 @@ def send_message(
         .limit(settings.chat_history_window)
     ).all()[::-1]
 
-    llm_messages = [
-        {"role": "system", "content": f"{SYSTEM_PROMPT}\n{official_context(db)}\n{LANG_HINT[language]}"},
-        *({"role": m.role.value, "content": m.content} for m in history),
-        {"role": "user", "content": payload.message},
-    ]
-    try:
-        result = llm.chat(llm_messages)
-    except LLMUnavailable as exc:
-        db.rollback()
-        raise ApiError(status.HTTP_503_SERVICE_UNAVAILABLE, f"LLM indisponible ({exc}), réessayez plus tard",
-                       "LLM_UNAVAILABLE")
+    context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation)
+    executor = REGISTRY.executor(context) if settings.agent_enabled else NoTools()
+    with_tools = bool(executor.schemas())
+
+    action_note = _pending_action_note(conversation, executor, payload.message)
+    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db),
+                    agent_instructions() if with_tools else "", action_note, LANG_HINT[language]]
+    history_messages = [{"role": m.role.value, "content": m.content} for m in history]
+    result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
+                     executor, with_tools)
+    if result.tool_calls:
+        log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
+    if result.pending_action:
+        # action en attente de l'accord du candidat : exécutée seulement s'il confirme au prochain message
+        conversation.memory = {**(conversation.memory or {}), PENDING_KEY: new_pending(**result.pending_action)}
 
     db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language))
     db.flush()  # garantit l'ordre user < assistant
@@ -155,14 +225,14 @@ def send_message(
         Message(
             conversation_id=conversation.id,
             role=MessageRole.assistant,
-            content=result.content,
+            content=result.reply,
             language=language,
             model=result.model,
             latency_ms=result.latency_ms,
         )
     )
     db.commit()
-    return ChatOut(conversation_id=conversation.id, reply=result.content, language=language)
+    return ChatOut(conversation_id=conversation.id, reply=result.reply, language=language)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
