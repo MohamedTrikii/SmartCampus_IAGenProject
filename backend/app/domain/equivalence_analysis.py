@@ -329,14 +329,19 @@ def _build_llm_messages(
         "syllabus_excerpts": "\n".join(syllabus_excerpts)[:MAX_ATTACHMENT_CONTEXT_CHARS] or None,
     }
     system = (
-        "Tu es un assistant d'analyse académique pour les demandes d'équivalence en cycle ingénieur. "
-        "Compare chaque matière officielle du programme visé aux matières suivies par le candidat selon les "
-        "contenus, compétences, crédits et volumes horaires disponibles. "
-        "Tu ne prends JAMAIS de décision d'acceptation ou de refus : tu produis uniquement une pré-analyse indicative.\n"
-        "Réponds UNIQUEMENT avec un objet JSON valide au format :\n"
-        '{"matches": [{"target_index": 0, "candidate_course_id": 12 | null, "score": 0..100, '
-        '"content_score": 0..100, "justification": "...", "missing_topics": ["..."]}], '
-        '"summary": "Synthèse concise pour le responsable académique"}'
+        "You are an academic equivalence pre-analysis assistant for engineering programs.\n"
+        "Compare each official target program course against the candidate's completed courses based on "
+        "available syllabus content/descriptions, competencies, credits, teaching hours, grades, and syllabus excerpts.\n"
+        "Rules:\n"
+        "- NEVER make an official acceptance or rejection decision; provide only an indicative pre-analysis for a human academic reviewer.\n"
+        "- Only reference exact `target_index` and `candidate_course_id` values present in the input. "
+        "Use `null` for `candidate_course_id` (with `score: 0`) when no candidate course covers the target course.\n"
+        "- Score each target course from 0 to 100 (70-100: equivalent, 40-69: partial, 0-39: missing).\n"
+        "- Write `justification`, `missing_topics`, and `summary` in clear French.\n"
+        "- Output ONLY a valid JSON object matching this exact schema (no markdown or extra text):\n"
+        '{"matches": [{"target_index": 0, "candidate_course_id": 12, "score": 85, '
+        '"content_score": 88, "justification": "...", "missing_topics": ["..."]}], '
+        '"summary": "Synthèse concise en français pour le responsable académique"}'
     )
     return [
         {"role": "system", "content": system},
