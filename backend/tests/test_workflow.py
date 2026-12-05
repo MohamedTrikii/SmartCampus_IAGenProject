@@ -10,6 +10,8 @@ from app.db.models_workflow import (
     AppointmentStatus as R,
     Attachment,
     EquivalenceCourse,
+    EquivalenceReport,
+    EquivalenceReportStatus as ER,
     EquivalenceRequest,
     EquivalenceStatus as E,
     StatusHistory,
@@ -17,6 +19,7 @@ from app.db.models_workflow import (
 from app.domain.workflow import (
     AGENT_IA,
     APPLICATION_TRANSITIONS,
+    EQUIVALENCE_REPORT_TRANSITIONS,
     EQUIVALENCE_TRANSITIONS,
     CANDIDAT,
     RESP_ENTRETIEN,
@@ -171,3 +174,41 @@ def test_attachment_cannot_have_two_owners(db, application, equivalence):
 def test_attachment_with_one_owner_is_accepted(db, application):
     db.add(Attachment(doc_type="diplome", original_name="d.pdf", storage_path="/x", application_id=application.id))
     db.flush()
+
+
+def test_equivalence_report_decision_reserved_to_humans(db, equivalence, application):
+    report = EquivalenceReport(
+        equivalence_request_id=equivalence.id,
+        target_program_id=application.program_id,
+        indicative_rate=75,
+        course_matches=[],
+        missing_courses=[],
+        summary="Pré-analyse indicative",
+    )
+    db.add(report)
+    db.flush()
+
+    for actor in (AGENT_IA, SYSTEME, CANDIDAT):
+        with pytest.raises(TransitionError):
+            change_status(db, report, ER.valide, actor)
+        with pytest.raises(TransitionError):
+            change_status(db, report, ER.refuse, actor, comment="refus")
+
+    for targets in EQUIVALENCE_REPORT_TRANSITIONS.values():
+        for status in (ER.valide, ER.refuse):
+            assert not targets.get(status, set()) & {AGENT_IA, SYSTEME, CANDIDAT}
+
+    with pytest.raises(TransitionError, match="commentaire"):
+        change_status(db, report, ER.refuse, RESPONSABLE)
+
+    history = change_status(
+        db, report, ER.valide, RESPONSABLE, user_id=equivalence.candidate_id, comment="Équivalence validée"
+    )
+    db.commit()
+    assert report.status == ER.valide
+    assert report.reviewed_at is not None
+    assert report.decision_comment == "Équivalence validée"
+    assert history.entity_type == "equivalence_report"
+
+    with pytest.raises(TransitionError, match="interdite"):
+        change_status(db, report, ER.refuse, RESPONSABLE, comment="changement")

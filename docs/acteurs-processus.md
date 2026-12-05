@@ -116,8 +116,8 @@ Public : candidats venant d'un autre établissement qui visent une passerelle, p
 4. **Extraction et correction** : le texte sélectionnable est extrait localement ; les lignes « matière, note/max » reconnues sont préremplies. Le candidat vérifie et corrige matières, notes, crédits et descriptifs. Un PDF numérisé sans texte reste consultable mais nécessite une saisie manuelle.
 5. **Soumission** : un relevé et au moins une matière sont obligatoires ; le système attribue une référence `EQV-AAAA-xxxxxx`.
 6. **Vérification administrative** par le responsable académique.
-7. **Traitement** : dossier incomplet → *Complément demandé* ; dossier complet → évaluation.
-8. **Décision finale** : acceptée ou refusée, avec un commentaire obligatoire en cas de refus.
+7. **Pré-analyse des correspondances (SA-71, SA-72)** : comparaison des matières suivies (contenus, compétences, crédits, volumes horaires) aux matières officielles de la formation visée, calcul du taux indicatif et des matières manquantes ; génération d'un rapport au statut *À examiner* (`a_examiner`).
+8. **Traitement et décision finale** : dossier incomplet → *Complément demandé* ; sinon le responsable valide (`valide`) ou refuse (`refuse`) le rapport et prononce la décision sur le dossier (*Acceptée* ou *Refusée*, avec un commentaire obligatoire en cas de refus). Jamais de décision par l'IA.
 9. **Notification** au candidat.
 
 Statuts : Brouillon, Soumise, En cours de traitement, Complément demandé, Acceptée, Refusée.
