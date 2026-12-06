@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import (
     routes_admin,
     routes_agent,
+    routes_applications,
     routes_auth,
     routes_catalog,
     routes_chat,
@@ -15,7 +16,7 @@ from app.api import (
     routes_oauth,
     routes_question_bank,
     routes_rules,
- routes_applications,
+    routes_applications,
     routes_appointments,
 )
 from app.core.config import settings

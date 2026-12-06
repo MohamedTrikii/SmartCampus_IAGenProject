@@ -1,7 +1,7 @@
 """Outils d'entretien interactif dans le chat (SA-79, SA-80).
 
-Permet au candidat connecté de démarrer ou reprendre un entretien pour une formation, de répondre
-question par question (avec relance si la réponse est trop brève) et de clôturer l'entretien
+Permet au candidat connecté de démarrer ou reprendre un entretien pour une formation (action : le backend
+demande d'abord confirmation au candidat, SA-63), de répondre question par question (avec relance si la réponse est trop brève) et de clôturer l'entretien
 avec génération du rapport de compétences pour l'enseignant (aucune décision prise par l'IA).
 """
 import difflib
@@ -10,7 +10,7 @@ import uuid
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.agent.registry import REGISTRY, SIGNED_IN, ToolContext
+from app.agent.registry import REGISTRY, SIGNED_IN, ToolContext, ToolKind
 from app.db.models import Program
 from app.db.models_workflow import Application, InterviewSession, InterviewSessionStatus
 from app.domain.interview_engine import DEFAULT_NUM_QUESTIONS, MAX_NUM_QUESTIONS, public_question_view
@@ -82,7 +82,10 @@ def _resolve_session(
     "Démarre ou reprend un entretien interactif pour une formation donnée. Sélectionne les questions de la banque "
     "ou en génère en complément, puis renvoie la question en cours à poser au candidat.",
     params=StartInterviewParams,
+    kind=ToolKind.action,  # crée une session d'entretien : jamais sans l'accord du candidat (SA-63)
     roles=SIGNED_IN,
+    confirmation="Je lance ton entretien pour la formation {program_code} ({num_questions} question(s)). "
+    "Tu confirmes ? (oui / non)",
 )
 def start_interview(context: ToolContext, params: StartInterviewParams) -> dict:
     if context.user is None:
