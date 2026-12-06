@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     visitor_session_days: int = 7
     chat_history_window: int = 12  # nombre de messages renvoyés au LLM (mémoire courte)
     upload_dir: str = "uploads"
+    # PDF officiels déposés par l'administration ou collectés par la synchronisation (SA-41, SA-42, SA-48)
+    documents_dir: str = "documents"
 
     # LLM : "openai" = toute API compatible OpenAI (Ollama, vLLM, Groq...), "fake" = tests
     llm_provider: str = "openai"

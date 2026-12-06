@@ -5,13 +5,15 @@ from sqlalchemy import select
 
 from app.api.deps import DbDep, require_roles
 from app.api.schemas import OfficialDocumentOut
+from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.models import OfficialDocument, UserRole
+from app.scraping.fetcher import MAX_DOCUMENT_BYTES
 from app.services.documents import save_official_document
 
 router = APIRouter(prefix="/rag/documents", tags=["Documents"])
 
-MAX_PDF_SIZE = 10 * 1024 * 1024  # 10 Mio
+MAX_PDF_SIZE = MAX_DOCUMENT_BYTES  # 10 Mio
 
 
 @router.post(
@@ -37,12 +39,14 @@ def upload_document(
             title=title,
             doc_type=doc_type,
             institution_id=institution_id,
-            storage_dir=Path("/documents"),
+            storage_dir=Path(settings.documents_dir),
         )
     except ValueError as exc:
         raise ApiError(400, str(exc), "INVALID_DOCUMENT") from exc
 
     return {"id": document_id}
+
+
 @router.get(
     "",
     response_model=list[OfficialDocumentOut],
