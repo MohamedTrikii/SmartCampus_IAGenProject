@@ -16,7 +16,6 @@ from app.api import (
     routes_oauth,
     routes_question_bank,
     routes_rules,
-    routes_applications,
     routes_appointments,
 )
 from app.core.config import settings
