@@ -8,17 +8,18 @@ Règles :
 - une formation n'est désactivée que si sa page répond 404/410 (jamais sur une simple erreur réseau) ;
 - toutes les pages collectées sont gardées dans `official_documents` (corpus du RAG au sprint 2).
 """
+import logging
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from app.scraping.document_changes import detect_document_change
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 from app.api.routes_catalog import apply_program
 from app.api.schemas import ProgramIn
-from app.db.models import CatalogSyncRun, Institution, OfficialDocument, Program
+from app.db.models import CatalogSyncRun, Institution, OfficialDocument, Program, RagChunk
 from app.scraping.extractor import ScrapedProgram, complete_with_llm, content_hash, extract_program, parse_page
 from app.scraping.fetcher import (
     MAX_DOCUMENT_BYTES,
@@ -33,6 +34,7 @@ from pathlib import Path
 from uuid import uuid4
 ChatFn = Callable[[list[dict]], str]
 COMPARED_FIELDS = ("name", "level", "duration_years", "language", "description", "career_outcomes", "source_url")
+PDF_CORPUS = "pdf"
 
 
 def _now() -> datetime:
@@ -150,15 +152,44 @@ def sync_pdf_document(
     http_get: BytesGetter | None = None,
     index_pdf: Callable[[Session, OfficialDocument], None] | None = None,
 ) -> tuple[str, int]:
-    """Télécharge un PDF officiel et met à jour sa fiche : `new`, `changed` (nouveau fichier, ancien conservé
-    jusqu'à SA-50) ou `unchanged` (rien n'est réécrit). `index_pdf` (SA-49) est appelé avant le commit pour
-    un PDF nouveau ou modifié : s'il échoue, rien n'est enregistré et le nouveau fichier est supprimé."""
-    state, digest, pdf_content = _fetch_and_check_pdf(db, url, http_get or make_bytes_getter())
+    """Synchronise un PDF et ses passages, en conservant la dernière version validée en cas d'échec."""
+    try:
+        state, digest, pdf_content = _fetch_and_check_pdf(
+            db, url, http_get or make_bytes_getter()
+        )
+    except DocumentFetchError as exc:
+        if exc.status not in (404, 410):
+            raise
+
+        try:
+            doc = db.scalar(
+                select(OfficialDocument)
+                .where(OfficialDocument.source_url == url)
+                .with_for_update()
+            )
+            if doc is None:
+                raise exc
+
+            doc.http_status = exc.status
+            db.execute(
+                delete(RagChunk).where(
+                    RagChunk.corpus == PDF_CORPUS,
+                    RagChunk.document_id == str(doc.id),
+                )
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        return "removed", doc.id
+
     doc = db.scalar(
         select(OfficialDocument).where(OfficialDocument.source_url == url)
     )
     now = _now()
     new_path = None
+    previous_path = Path(doc.file_path) if doc is not None and doc.file_path else None
 
     try:
         if doc is None:
@@ -183,8 +214,17 @@ def sync_pdf_document(
         db.flush()
         document_id = doc.id
 
-        if index_pdf is not None and state != "unchanged":
-            index_pdf(db, doc)
+        if index_pdf is not None:
+            has_passages = db.scalar(
+                select(RagChunk.chunk_id)
+                .where(
+                    RagChunk.corpus == PDF_CORPUS,
+                    RagChunk.document_id == str(document_id),
+                )
+                .limit(1)
+            ) is not None
+            if state != "unchanged" or not has_passages:
+                index_pdf(db, doc)
 
         db.commit()
     except Exception:
@@ -192,6 +232,20 @@ def sync_pdf_document(
         if new_path is not None:
             new_path.unlink(missing_ok=True)
         raise
+
+    if previous_path is not None and new_path is not None:
+        try:
+            storage_root = storage_dir.resolve()
+            old_file = previous_path.resolve()
+            current_file = new_path.resolve()
+            if old_file.parent == storage_root and old_file != current_file:
+                old_file.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).warning(
+                "Impossible de retirer l'ancienne version du PDF : %s",
+                previous_path,
+                exc_info=True,
+            )
 
     return state, document_id
 

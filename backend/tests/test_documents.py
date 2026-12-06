@@ -58,6 +58,18 @@ def fake_embed(texts: list[str]) -> list[list[float]]:
     return [[1.0] + [0.0] * 767 for _ in texts]
 
 
+def index_synced_pdf(db, document) -> None:
+    assert document.file_path is not None
+    index_pdf_document(
+        db,
+        pdf_path=Path(document.file_path),
+        corpus="pdf",
+        document_id=str(document.id),
+        embedding_model="fake-e5",
+        embed_passages=fake_embed,
+    )
+
+
 class FakeSite:
     """Faux serveur : robots.txt + un PDF dont on change le contenu ou le code HTTP entre deux appels."""
 
@@ -204,6 +216,215 @@ def test_sync_pdf_rolls_back_when_indexing_fails(db, storage):
         sync_pdf_document(db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=broken_index)
     assert db.scalar(select(func.count()).select_from(OfficialDocument)) == 0
     assert list(storage.glob("*.pdf")) == []
+
+
+def test_sync_pdf_change_replaces_chunks_and_removes_old_file(db, storage):
+    site = FakeSite(make_pdf([words(300, "ancienne")]))
+
+    state, document_id = sync_pdf_document(
+        db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+    )
+    assert state == "new"
+    document = db.get(OfficialDocument, document_id)
+    assert document is not None
+    old_path = Path(document.file_path)
+    old_hash = document.content_hash
+    old_chunks = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    assert old_chunks
+    old_contents = [chunk.content_text for chunk in old_chunks]
+
+    site.pdf = make_pdf([words(20, "nouvelle")])
+    state, changed_id = sync_pdf_document(
+        db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+    )
+
+    assert (state, changed_id) == ("changed", document_id)
+    db.refresh(document)
+    new_chunks = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    assert document.content_hash != old_hash
+    assert [chunk.content_text for chunk in new_chunks] != old_contents
+    assert "ancienne0" not in " ".join(chunk.content_text for chunk in new_chunks)
+    assert "nouvelle0" in " ".join(chunk.content_text for chunk in new_chunks)
+    assert not old_path.exists()
+    assert Path(document.file_path).exists()
+    assert len(list(storage.glob("*.pdf"))) == 1
+    assert db.scalar(select(func.count()).select_from(OfficialDocument)) == 1
+
+
+def test_sync_pdf_indexing_failure_keeps_last_valid_file_and_chunks(db, storage):
+    valid_pdf = make_pdf([words(300, "valide")])
+    site = FakeSite(valid_pdf)
+    _, document_id = sync_pdf_document(
+        db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+    )
+    document = db.get(OfficialDocument, document_id)
+    assert document is not None
+    valid_path = Path(document.file_path)
+    valid_hash = document.content_hash
+    valid_chunks = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    valid_chunk_data = [
+        (chunk.chunk_id, chunk.content_text, list(chunk.embedding))
+        for chunk in valid_chunks
+    ]
+
+    site.pdf = make_pdf([words(20, "tentative")])
+
+    def fail_after_indexing(db, doc):
+        index_synced_pdf(db, doc)
+        raise RuntimeError("échec après le remplacement des passages")
+
+    with pytest.raises(RuntimeError, match="échec après"):
+        sync_pdf_document(
+            db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=fail_after_indexing
+        )
+
+    db.refresh(document)
+    chunks_after_failure = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    assert document.file_path == str(valid_path)
+    assert document.content_hash == valid_hash
+    assert valid_path.read_bytes() == valid_pdf
+    assert [
+        (chunk.chunk_id, chunk.content_text, list(chunk.embedding))
+        for chunk in chunks_after_failure
+    ] == valid_chunk_data
+    assert list(storage.glob("*.pdf")) == [valid_path]
+
+
+def test_sync_pdf_removal_and_recovery_reindexes_same_content(db, storage, tmp_path):
+    pdf = make_pdf([words(120, "contenu")])
+    site = FakeSite(pdf)
+    _, document_id = sync_pdf_document(
+        db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+    )
+    document = db.get(OfficialDocument, document_id)
+    assert document is not None
+    valid_path = Path(document.file_path)
+    valid_hash = document.content_hash
+
+    other_pdf = tmp_path / "autres-documents" / "autre.pdf"
+    other_pdf.parent.mkdir()
+    other_pdf.write_bytes(make_pdf(["document sans rapport"]))
+    index_pdf_document(
+        db,
+        pdf_path=other_pdf,
+        corpus="pdf",
+        document_id="autre-document",
+        embedding_model="fake-e5",
+        embed_passages=fake_embed,
+    )
+    db.commit()
+    other_chunks = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == "autre-document",
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    other_chunk_data = [(chunk.chunk_id, chunk.content_text) for chunk in other_chunks]
+    original_chunks = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    original_chunk_data = [(chunk.chunk_id, chunk.content_text) for chunk in original_chunks]
+    assert original_chunks
+
+    site.status = 500
+    with pytest.raises(DocumentFetchError) as temporary_error:
+        sync_pdf_document(
+            db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+        )
+    assert temporary_error.value.status == 500
+    assert [
+        (chunk.chunk_id, chunk.content_text)
+        for chunk in db.scalars(
+            select(RagChunk)
+            .where(
+                RagChunk.corpus == "pdf",
+                RagChunk.document_id == str(document_id),
+            )
+            .order_by(RagChunk.chunk_index)
+        ).all()
+    ] == original_chunk_data
+
+    site.status = 410
+    assert sync_pdf_document(
+        db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+    ) == ("removed", document_id)
+    db.refresh(document)
+    assert document.http_status == 410
+    assert document.file_path == str(valid_path)
+    assert document.content_hash == valid_hash
+    assert valid_path.exists()
+    assert db.scalars(
+        select(RagChunk).where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+    ).all() == []
+    assert [
+        (chunk.chunk_id, chunk.content_text)
+        for chunk in db.scalars(
+            select(RagChunk).where(
+                RagChunk.corpus == "pdf",
+                RagChunk.document_id == "autre-document",
+            )
+        ).all()
+    ] == other_chunk_data
+    assert [path for path in storage.glob("*.pdf")] == [valid_path]
+
+    site.status = 200
+    assert sync_pdf_document(
+        db, PDF_URL, "Calendrier", storage, http_get=site, index_pdf=index_synced_pdf
+    ) == ("unchanged", document_id)
+    db.refresh(document)
+    restored_chunks = db.scalars(
+        select(RagChunk)
+        .where(
+            RagChunk.corpus == "pdf",
+            RagChunk.document_id == str(document_id),
+        )
+        .order_by(RagChunk.chunk_index)
+    ).all()
+    assert [(chunk.chunk_id, chunk.content_text) for chunk in restored_chunks] == original_chunk_data
+    assert [(chunk.chunk_id, chunk.content_text) for chunk in other_chunks] == other_chunk_data
+    assert document.http_status == 200
+    assert document.file_path == str(valid_path)
+    assert document.content_hash == valid_hash
+    assert valid_path.exists()
+    assert len(list(storage.glob("*.pdf"))) == 1
 
 
 # ---------------------------------------------------------------------------- SA-49 : texte et index
