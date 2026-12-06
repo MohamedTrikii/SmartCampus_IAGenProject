@@ -146,6 +146,32 @@ L'extraction locale ne fait pas d'OCR : un PDF numérisé sans couche texte est 
 matières doivent être saisies manuellement. La soumission exige au moins un relevé de notes et une matière.
 Les pièces sont stockées dans `UPLOAD_DIR` (défaut `uploads/`, volume Docker `./uploads`).
 
+### Préinscription (SA-74)
+Un candidat connecté crée un brouillon, choisit une formation et donne son consentement au moment de la
+soumission. Le changement de statut passe par `workflow.py` (`brouillon` → `soumise`, historisé). Seul le
+propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
+| GET | `/applications` | 🔒 `candidate` | dossiers du candidat, plus récents d'abord |
+| GET | `/applications/{ref}` | 🔒 propriétaire | dossier · 404 `APPLICATION_NOT_FOUND` |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version"}` → dossier `soumise` · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+
+La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
+
+### Documents officiels (SA-41, SA-42)
+PDF officiels (règlements, calendriers, brochures) qui alimentent le corpus RAG. Fichiers rangés dans
+`DOCUMENTS_DIR` (défaut `documents/`, volume Docker `official_documents_files` sur `/documents`), fiche dans
+`official_documents`. La synchronisation télécharge aussi les PDF des sites officiels (`sync_pdf_document`,
+SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter un changement).
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/rag/documents` | 🔒 `admin` | multipart `file` (PDF, 10 Mio max), `title`, `doc_type` (brochure, reglement, faq, procedure), `institution_id`? → `201 {"id"}` · 400 `INVALID_DOCUMENT` · 413 `DOCUMENT_TOO_LARGE` |
+| GET | `/rag/documents?limit=20&offset=0` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated"}]`, plus récents d'abord |
+| GET | `/rag/documents/{id}` | 🔒 `admin` | fiche · 404 `DOCUMENT_NOT_FOUND` |
+
 ### Règles métier (SA-83)
 Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
 [`regles-metier.md`](regles-metier.md).
@@ -203,11 +229,11 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /chat/audio` | Voix (Whisper STT / TTS) |
 | `GET/PUT /candidates/me/profile` | Profil candidat |
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
-| `POST /applications`, `GET /applications/{ref}`, `POST /applications/{ref}/status` | Préinscription + consentement (machine à états) |
+| `POST /applications/{ref}/status` | Traitement de la préinscription par le responsable (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `GET/POST /availability-slots`, `POST /appointments`, `PATCH /appointments/{id}` | Rendez-vous |
 | `POST /interviews/{id}/decision` | Entretien et décision |
 | `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |
-| `POST /rag/documents`, `GET /rag/search` | Administration du corpus RAG |
+| `GET /rag/search` | Recherche dans le corpus RAG (SA-53 / SA-55) |

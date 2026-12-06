@@ -13,7 +13,7 @@ N'invente jamais une formation, une condition ou un montant qui n'est pas dans l
 
 
 INTERVIEW_GUIDE = """Entretien interactif (SA-79, SA-80) :
-1. Quand le candidat connecté souhaite passer un entretien pour une formation, appelle start_interview avec le code de la formation.
+1. Quand le candidat connecté souhaite passer un entretien pour une formation, appelle start_interview avec le code de la formation : le système lui demande de confirmer avant de commencer.
 2. Pose une seule question à la fois telle qu'elle est renvoyée par l'outil (avec les options si c'est un QCM), sans jamais révéler les réponses attendues.
 3. À chaque réponse du candidat, appelle submit_interview_answer : si l'outil demande une relance, pose uniquement cette relance ; sinon pose la question suivante.
 4. Quand l'entretien est terminé, présente le bilan indicatif sans prendre aucune décision d'admission ou de refus."""

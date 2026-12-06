@@ -97,7 +97,7 @@ def book_appointment(context: ToolContext, params: SlotParams):
   `GET /api/v1/agent/tools` (admin, direction, responsables) liste les outils, leur catégorie, leurs rôles, leurs
   paramètres et s'ils sont activés.
 
-Outils disponibles (tous en lecture, ouverts aux visiteurs) :
+Outils disponibles (consultation ouverte aux visiteurs ; entretien réservé aux comptes connectés) :
 
 | Outil | Ticket | Rôle |
 |---|---|---|
@@ -105,11 +105,11 @@ Outils disponibles (tous en lecture, ouverts aux visiteurs) :
 | `search_programs` | SA-65 | formations par établissement, niveau, mot-clé (sans casse ni accents), 10 au plus |
 | `get_program` | SA-65 | détail d'une formation ; **frais officiels seulement**, toujours présentés comme indicatifs ; codes proches proposés si le code est faux |
 | `evaluate_orientation` | SA-66 | applique les règles des responsables au profil : questions à poser, éligibilité par formation (avec la raison officielle), frais après remise ; retient le profil dans la conversation |
-| `start_interview` | SA-79 | démarre ou reprend un entretien interactif (`SIGNED_IN`), sélectionne/génère les questions et renvoie la question en cours |
-| `submit_interview_answer` | SA-79 / SA-80 | enregistre la réponse, gère la relance si réponse brève, avance à la question suivante et génère le rapport à la fin |
+| `start_interview` | SA-79 | **action** (`SIGNED_IN`) : démarre ou reprend un entretien interactif après confirmation du candidat (« Je lance ton entretien… Tu confirmes ? »), sélectionne/génère les questions et renvoie la question en cours |
+| `submit_interview_answer` | SA-79 / SA-80 | enregistre la réponse, gère la relance si réponse brève, avance à la question suivante et génère le rapport à la fin. Pas de confirmation à chaque réponse : il n'écrit que le message du candidat, dans une session qu'il a confirmée |
 | `get_interview_status` | SA-79 | consulte la progression de l'entretien en cours ou le bilan généré |
 
-À venir : documents (RAG), préinscription et rendez-vous.
+À venir : recherche dans les documents officiels (RAG, SA-53/54), préinscription et rendez-vous dans le chat (SA-76, en catégorie action).
 
 ## 5. Mémoire
 

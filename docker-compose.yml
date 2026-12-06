@@ -27,6 +27,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://smartcampus:smartcampus@db:5432/smartcampus
       LLM_BASE_URL: http://ollama:11434/v1
+      DOCUMENTS_DIR: /documents
     ports: ["8000:8000"]
     volumes:
       - ./data:/data:ro   # catalogue officiel lu par scripts/seed.py
@@ -43,6 +44,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://smartcampus:smartcampus@db:5432/smartcampus
       LLM_BASE_URL: http://ollama:11434/v1
+      DOCUMENTS_DIR: /documents
+    volumes:
+      - official_documents_files:/documents  # PDF officiels collectés par la synchronisation
     command: ["python", "-m", "scripts.scheduler"]
     depends_on:
       backend: { condition: service_started }
