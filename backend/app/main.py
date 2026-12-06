@@ -16,6 +16,8 @@ from app.api import (
     routes_oauth,
     routes_question_bank,
     routes_rules,
+    routes_applications,
+    routes_appointments,
 )
 from app.core.config import settings
 from app.core.errors import install_error_handlers
@@ -63,3 +65,4 @@ app.include_router(routes_documents.router, prefix=API_PREFIX)
 app.include_router(routes_equivalences.router, prefix=API_PREFIX)
 app.include_router(routes_applications.router, prefix=API_PREFIX)
 app.include_router(routes_interviews.router, prefix=API_PREFIX)
+app.include_router(routes_appointments.router, prefix=API_PREFIX)
