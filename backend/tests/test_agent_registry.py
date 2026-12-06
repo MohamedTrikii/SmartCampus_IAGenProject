@@ -125,3 +125,82 @@ def test_tools_endpoint(client, monkeypatch):
     monkeypatch.setattr(settings, "agent_disabled_tools", ["list_institutions"])
     tools = {t["name"]: t for t in client.get(f"{API}/agent/tools", headers=admin).json()}
     assert tools["list_institutions"]["enabled"] is False
+
+
+def test_pre_registration_creates_draft_only_after_confirmation(
+    db, candidate, application
+):
+    import json
+
+    from sqlalchemy import select
+
+    from app.agent.registry import ToolCall, ToolContext
+    from app.agent.tools import REGISTRY
+    from app.db.models import Program
+    from app.db.models_workflow import Application, ApplicationStatus
+
+    program = db.get(Program, application.program_id)
+    assert program is not None
+
+    executor = REGISTRY.executor(ToolContext(db=db, user=candidate))
+    call = ToolCall(
+        id="sa76-pre-registration",
+        name="create_pre_registration",
+        arguments={"program_code": program.code},
+    )
+
+    candidate_drafts = select(Application).where(
+        Application.candidate_id == candidate.id,
+        Application.status == ApplicationStatus.brouillon,
+    )
+    before_ids = {draft.id for draft in db.scalars(candidate_drafts)}
+
+    pending = executor.execute(call)
+
+    assert pending.needs_confirmation is True
+    assert program.code in pending.content
+    assert {draft.id for draft in db.scalars(candidate_drafts)} == before_ids
+
+    confirmed = executor.execute_confirmed(call)
+
+    result = json.loads(confirmed.content)
+    new_drafts = [
+        draft for draft in db.scalars(candidate_drafts)
+        if draft.id not in before_ids
+    ]
+    assert len(new_drafts) == 1
+    assert new_drafts[0].program_id == program.id
+    assert new_drafts[0].reference == result["reference"]
+    assert result["reference"].startswith("PRE-")
+    assert result["statut"] == "brouillon"
+
+
+def test_pre_registration_reports_create_application_value_error(
+    db, candidate, application, monkeypatch
+):
+    from app.agent.registry import ToolCall, ToolContext
+    from app.agent.tools import demarches
+    from app.db.models import Program
+
+    program = db.get(Program, application.program_id)
+    assert program is not None
+
+    def reject_application(*args, **kwargs):
+        raise ValueError("Formation introuvable.")
+
+    monkeypatch.setattr(demarches, "create_application", reject_application)
+    executor = REGISTRY.executor(ToolContext(db=db, user=candidate))
+    call = ToolCall(
+        id="sa76-pre-registration-error",
+        name="create_pre_registration",
+        arguments={"program_code": program.code},
+    )
+
+    pending = executor.execute(call)
+    assert pending.needs_confirmation is True
+
+    result = executor.execute_confirmed(call)
+
+    assert json.loads(result.content) == {
+        "erreur": "Impossible de créer la préinscription : Formation introuvable."
+    }
