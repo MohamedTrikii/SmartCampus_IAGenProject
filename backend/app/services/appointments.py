@@ -11,6 +11,7 @@ from app.db.models_workflow import (
     AppointmentStatus,
     AvailabilitySlot,
 )
+from app.domain.workflow import CANDIDAT, change_status
 
 
 def book_appointment(
@@ -32,9 +33,6 @@ def book_appointment(
     if application is None:
         raise ValueError("Dossier de candidature introuvable.")
 
-    if application.status != ApplicationStatus.prete_entretien:
-        raise ValueError("Le dossier doit être prêt pour un entretien.")
-
     existing_appointment = db.scalar(
         select(Appointment.id)
         .where(
@@ -51,6 +49,9 @@ def book_appointment(
     )
     if existing_appointment is not None:
         raise ValueError("Ce dossier a déjà un rendez-vous actif.")
+
+    if application.status != ApplicationStatus.prete_entretien:
+        raise ValueError("Le dossier doit être prêt pour un entretien.")
 
     slot = db.scalar(
         select(AvailabilitySlot)
@@ -80,5 +81,12 @@ def book_appointment(
     )
     slot.is_booked = True
     db.add(appointment)
+    change_status(
+        db,
+        application,
+        ApplicationStatus.entretien_planifie,
+        CANDIDAT,
+        user_id=candidate_id,
+    )
     db.flush()
     return appointment
