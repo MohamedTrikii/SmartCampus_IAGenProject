@@ -127,7 +127,12 @@ def _fetch_and_check_pdf(db: Session, url: str) -> tuple[str, str, bytes]:
 
 
 def sync_pdf_document(
-    db: Session, url: str, title: str, storage_dir: Path
+    db: Session,
+    url: str,
+    title: str,
+    storage_dir: Path,
+    *,
+    index_pdf: Callable[[Session, OfficialDocument], None] | None = None,
 ) -> tuple[str, int]:
     state, digest, pdf_content = _fetch_and_check_pdf(db, url)
     doc = db.scalar(
@@ -158,6 +163,10 @@ def sync_pdf_document(
         doc.http_status = 200
         db.flush()
         document_id = doc.id
+
+        if index_pdf is not None and state != "unchanged":
+            index_pdf(db, doc)
+
         db.commit()
     except Exception:
         db.rollback()
