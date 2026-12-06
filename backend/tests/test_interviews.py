@@ -3,10 +3,10 @@ import json
 import pytest
 from sqlalchemy import select
 
-from app.agent.registry import VISITOR, ToolContext
+from app.agent.registry import VISITOR, ToolContext, ToolKind
 from app.agent.tools import REGISTRY
 from app.db.models import Conversation, Program
-from app.db.models_workflow import Application, ApplicationStatus, CompetencyReport
+from app.db.models_workflow import Application, ApplicationStatus, CompetencyReport, InterviewSession
 from app.domain.workflow import make_reference
 from app.llm.client import LLMClient, LLMResult, LLMUnavailable, ToolCall, get_llm
 from app.main import app
@@ -300,6 +300,7 @@ def test_chat_agent_conducts_interactive_interview(client, session_id, db):
     visitor_tools = {t.name for t in REGISTRY.available(ToolContext(db=db))}
     assert "start_interview" not in visitor_tools
     assert VISITOR not in REGISTRY.tools["start_interview"].roles
+    assert REGISTRY.tools["start_interview"].kind == ToolKind.action
     db.close()
 
     cand = register(client, "chat-interview@test.tn")
@@ -385,6 +386,18 @@ def test_chat_agent_conducts_interactive_interview(client, session_id, db):
         )
         assert r1.status_code == 200, r1.text
         cid = r1.json()["conversation_id"]
+        # start_interview est une action (SA-63) : le backend demande d'abord l'accord du candidat
+        assert "tu confirmes" in r1.json()["reply"].lower()
+        assert db.scalar(select(InterviewSession.id)) is None
+        db.rollback()
+
+        confirmed = client.post(
+            f"{API}/chat/messages",
+            json={"message": "oui", "conversation_id": cid},
+            headers={"X-Session-Id": session_id, **headers},
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        assert confirmed.json()["reply"].startswith("Question 1")
 
         r2 = client.post(
             f"{API}/chat/messages",
