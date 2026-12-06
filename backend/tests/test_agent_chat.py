@@ -202,3 +202,82 @@ def test_chat_creates_pre_registration_only_after_yes(client, session_id, db):
     conversation = db.get(Conversation, UUID(proposal["conversation_id"]))
     assert conversation is not None
     assert "pending_action" not in (conversation.memory or {})
+    
+    
+def test_chat_books_appointment_only_after_yes(client, session_id, db, application):
+    from datetime import datetime, timedelta, timezone
+    from uuid import UUID
+
+    from app.db.models import User
+    from app.db.models_workflow import (
+        ApplicationStatus,
+        Appointment,
+        AppointmentStatus,
+        AvailabilitySlot,
+    )
+    from conftest import ADMIN, login, register
+
+    email = "sa76-rdv-chat@test.tn"
+    password = "motdepasse1"
+    db.commit()  # Termine la transaction ouverte par la fixture application.
+    candidate_id = UUID(register(client, email, password)["id"])
+    headers = {**login(client, email, password), "X-Session-Id": session_id}
+
+    interviewer_id = db.scalar(select(User.id).where(User.email == ADMIN[0]))
+    assert interviewer_id is not None
+
+    application.candidate_id = candidate_id
+    application.status = ApplicationStatus.prete_entretien
+    starts_at = datetime.now(timezone.utc) + timedelta(days=1)
+    slot = AvailabilitySlot(
+        interviewer_id=interviewer_id,
+        starts_at=starts_at,
+        ends_at=starts_at + timedelta(minutes=30),
+        is_booked=False,
+    )
+    db.add(slot)
+    db.flush()
+    application_id = application.id
+    reference = application.reference
+    slot_id = slot.id
+    db.commit()
+
+    arguments = {"application_reference": reference, "slot_id": slot_id}
+    use(
+        ScriptedLLM(
+            LLMResult("", "qwen", 1, [ToolCall("c1", "book_appointment", arguments)]),
+            LLMResult("Ton rendez-vous est en attente.", "qwen", 1),
+        )
+    )
+
+    appointments = select(Appointment).where(
+        Appointment.application_id == application_id
+    )
+    proposed = client.post(
+        f"{API}/chat/messages",
+        json={"message": f"Réserve le créneau {slot_id} pour mon dossier {reference}."},
+        headers=headers,
+    )
+    assert proposed.status_code == 200, proposed.text
+    proposal = proposed.json()
+    assert f"créneau n°{slot_id}" in proposal["reply"]
+    assert reference in proposal["reply"]
+    assert db.scalars(appointments).all() == []
+    assert db.get(AvailabilitySlot, slot_id).is_booked is False
+    db.rollback()
+
+    confirmed = client.post(
+        f"{API}/chat/messages",
+        json={"message": "oui", "conversation_id": proposal["conversation_id"]},
+        headers=headers,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+    appointment = db.scalars(appointments).one()
+    assert appointment.slot_id == slot_id
+    assert appointment.status == AppointmentStatus.en_attente
+    assert db.get(AvailabilitySlot, slot_id).is_booked is True
+
+    conversation = db.get(Conversation, UUID(proposal["conversation_id"]))
+    assert conversation is not None
+    assert "pending_action" not in (conversation.memory or {})
