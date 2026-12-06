@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
@@ -24,10 +24,19 @@ from app.db.models import Program, User, UserRole
 from app.db.models_workflow import (
     Attachment,
     EquivalenceCourse,
+    EquivalenceReport,
+    EquivalenceReportStatus,
     EquivalenceRequest,
     EquivalenceStatus,
+    StatusHistory,
+)
+from app.domain.equivalence_analysis import (
+    DISCLAIMER,
+    CurriculumMissingError,
+    analyze_equivalence,
 )
 from app.domain.workflow import CANDIDAT, RESPONSABLE, TransitionError, change_status, make_reference
+from app.llm.client import LLMClient, get_llm
 
 router = APIRouter(tags=["équivalences"])
 
@@ -40,9 +49,12 @@ MAX_PDF_PAGES = 100
 MAX_EXTRACTED_TEXT = 100_000
 COURSE_GRADE = re.compile(
     r"^\s*(?P<name>.+?)\s+(?P<grade>\d{1,2}(?:[.,]\d{1,2})?)"
-    r"\s*(?:/|sur)\s*(?P<max_grade>\d{1,2}(?:[.,]\d{1,2})?)\s*$",
+    r"\s*(?:/|sur)\s*(?P<max_grade>\d{1,2}(?:[.,]\d{1,2})?)"
+    r"(?P<tail>.*)$",
     re.IGNORECASE,
 )
+COURSE_CREDITS = re.compile(r"(?P<credits>\d{1,3}(?:[.,]\d{1,2})?)\s*(?:ects|cr[ée]dits?)\b", re.IGNORECASE)
+COURSE_HOURS = re.compile(r"(?P<hours>\d{1,4}(?:[.,]\d{1,2})?)\s*(?:h|heures?)\b", re.IGNORECASE)
 
 
 class EquivalenceCreate(BaseModel):
@@ -66,6 +78,8 @@ class CourseCreate(BaseModel):
     grade: Decimal | None = Field(default=None, ge=0, le=1000)
     max_grade: Decimal | None = Field(default=Decimal("20"), gt=0, le=1000)
     credits: Decimal | None = Field(default=None, gt=0, le=1000)
+    hours: Decimal | None = Field(default=None, gt=0, le=5000)
+    competencies: list[str] = Field(default_factory=list, max_length=30)
     description: str | None = Field(default=None, max_length=10000)
     source_attachment_id: int | None = Field(default=None, gt=0)
 
@@ -77,6 +91,8 @@ class CourseUpdate(BaseModel):
     grade: Decimal | None = Field(default=None, ge=0, le=1000)
     max_grade: Decimal | None = Field(default=None, gt=0, le=1000)
     credits: Decimal | None = Field(default=None, gt=0, le=1000)
+    hours: Decimal | None = Field(default=None, gt=0, le=5000)
+    competencies: list[str] | None = Field(default=None, max_length=30)
     description: str | None = Field(default=None, max_length=10000)
     source_attachment_id: int | None = Field(default=None, gt=0)
 
@@ -84,6 +100,12 @@ class CourseUpdate(BaseModel):
 class StatusChange(BaseModel):
     status: EquivalenceStatus
     comment: str | None = Field(default=None, max_length=5000)
+
+
+class ReportDecisionIn(BaseModel):
+    status: EquivalenceReportStatus
+    comment: str | None = Field(default=None, max_length=5000)
+    finalize_request: bool = False
 
 
 class AttachmentOut(BaseModel):
@@ -110,9 +132,32 @@ class CourseOut(BaseModel):
     grade: Decimal | None
     max_grade: Decimal | None
     credits: Decimal | None
+    hours: Decimal | None
+    competencies: list[str]
     description: str | None
     extracted: bool
     created_at: datetime
+
+
+class EquivalenceReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    equivalence_request_id: uuid.UUID
+    target_program_id: int
+    status: EquivalenceReportStatus
+    indicative_rate: Decimal
+    course_matches: list[dict]
+    missing_courses: list[dict]
+    summary: str
+    analysis_source: str
+    generated_by_model: str | None
+    generated_by_id: uuid.UUID | None
+    reviewed_by_id: uuid.UUID | None
+    decision_comment: str | None
+    reviewed_at: datetime | None
+    created_at: datetime
+    disclaimer: str = DISCLAIMER
 
 
 class EquivalenceOut(BaseModel):
@@ -133,13 +178,18 @@ class EquivalenceOut(BaseModel):
     created_at: datetime
     attachments: list[AttachmentOut] = Field(default_factory=list)
     courses: list[CourseOut] = Field(default_factory=list)
+    reports: list[EquivalenceReportOut] = Field(default_factory=list)
 
 
 def _loaded_request(db, reference: str) -> EquivalenceRequest:
     request = db.scalar(
         select(EquivalenceRequest)
         .where(EquivalenceRequest.reference == reference)
-        .options(selectinload(EquivalenceRequest.attachments), selectinload(EquivalenceRequest.courses))
+        .options(
+            selectinload(EquivalenceRequest.attachments),
+            selectinload(EquivalenceRequest.courses),
+            selectinload(EquivalenceRequest.reports),
+        )
     )
     if request is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "Demande d'équivalence introuvable", "EQUIVALENCE_NOT_FOUND")
@@ -203,9 +253,17 @@ def _course_rows(text: str) -> list[dict]:
         if max_grade <= 0 or grade > max_grade:
             continue
         seen.add(name.casefold())
-        rows.append(
-            {"name": name, "grade": grade, "max_grade": max_grade, "extracted": True}
-        )
+        row: dict = {"name": name, "grade": grade, "max_grade": max_grade, "extracted": True}
+        tail = match.group("tail") or ""
+        if c_match := COURSE_CREDITS.search(tail):
+            credits = Decimal(c_match.group("credits").replace(",", "."))
+            if 0 < credits <= 1000:
+                row["credits"] = credits
+        if h_match := COURSE_HOURS.search(tail):
+            hours = Decimal(h_match.group("hours").replace(",", "."))
+            if 0 < hours <= 5000:
+                row["hours"] = hours
+        rows.append(row)
     return rows
 
 
@@ -261,7 +319,9 @@ def list_equivalences(
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     query = select(EquivalenceRequest).options(
-        selectinload(EquivalenceRequest.attachments), selectinload(EquivalenceRequest.courses)
+        selectinload(EquivalenceRequest.attachments),
+        selectinload(EquivalenceRequest.courses),
+        selectinload(EquivalenceRequest.reports),
     )
     if user.role == UserRole.candidate:
         query = query.where(EquivalenceRequest.candidate_id == user.id)
@@ -410,9 +470,14 @@ def create_equivalence_course(reference: str, payload: CourseCreate, db: DbDep, 
                        "INVALID_COURSE")
     _check_source_attachment(db, request, payload.source_attachment_id)
     _validate_course_grade(payload.grade, payload.max_grade)
+    competencies = [c.strip() for c in payload.competencies if c and c.strip()]
     course = EquivalenceCourse(
         equivalence_request_id=request.id,
-        **{**payload.model_dump(exclude={"name"}), "name": name},
+        **{
+            **payload.model_dump(exclude={"name", "competencies"}),
+            "name": name,
+            "competencies": competencies,
+        },
     )
     db.add(course)
     db.commit()
@@ -445,6 +510,8 @@ def update_equivalence_course(
     grade = values.get("grade", course.grade)
     max_grade = values.get("max_grade", course.max_grade)
     _validate_course_grade(grade, max_grade)
+    if "competencies" in values and values["competencies"] is not None:
+        values["competencies"] = [c.strip() for c in values["competencies"] if c and c.strip()]
     for field, value in values.items():
         setattr(course, field, value)
     course.extracted = False
@@ -487,3 +554,161 @@ def change_equivalence_status(reference: str, payload: StatusChange, db: DbDep, 
         raise ApiError(status.HTTP_409_CONFLICT, str(exc), "INVALID_TRANSITION") from exc
     db.commit()
     return _loaded_request(db, reference)
+
+
+class StatusHistoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    entity_type: str
+    entity_id: str
+    old_status: str | None
+    new_status: str
+    changed_by_id: uuid.UUID | None
+    actor_label: str
+    comment: str | None
+    changed_at: datetime
+
+
+@router.get("/equivalences/{reference}/history", response_model=list[StatusHistoryOut])
+def list_equivalence_history(reference: str, db: DbDep, user: CurrentUser):
+    request = _loaded_request(db, reference)
+    _check_view_access(db, request, user)
+    report_ids = [str(r.id) for r in request.reports]
+    filters = [(StatusHistory.entity_type == "equivalence") & (StatusHistory.entity_id == str(request.id))]
+    if report_ids:
+        filters.append((StatusHistory.entity_type == "equivalence_report") & (StatusHistory.entity_id.in_(report_ids)))
+    return db.scalars(select(StatusHistory).where(or_(*filters)).order_by(StatusHistory.changed_at, StatusHistory.id)).all()
+
+
+def _get_report(db, request: EquivalenceRequest, report_id: uuid.UUID) -> EquivalenceReport:
+    report = db.scalar(
+        select(EquivalenceReport).where(
+            EquivalenceReport.id == report_id,
+            EquivalenceReport.equivalence_request_id == request.id,
+        )
+    )
+    if report is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Rapport de pré-analyse introuvable", "REPORT_NOT_FOUND")
+    return report
+
+
+@router.post(
+    "/equivalences/{reference}/reports",
+    response_model=EquivalenceReportOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def generate_equivalence_report(
+    reference: str,
+    db: DbDep,
+    user: CurrentUser,
+    llm: Annotated[LLMClient, Depends(get_llm)],
+):
+    request = _loaded_request(db, reference)
+    if user.role == UserRole.candidate:
+        _check_view_access(db, request, user)
+    elif user.role in REVIEWER_ROLES:
+        _check_scope(db, request, user)
+    else:
+        raise ApiError(status.HTTP_403_FORBIDDEN, "Droits insuffisants pour lancer la pré-analyse", "FORBIDDEN")
+
+    if request.status in (EquivalenceStatus.acceptee, EquivalenceStatus.refusee):
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Le dossier a déjà fait l'objet d'une décision finale",
+            "EQUIVALENCE_NOT_EDITABLE",
+        )
+    if request.target_program_id is None:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Une formation visée doit être sélectionnée avant la pré-analyse",
+            "TARGET_PROGRAM_REQUIRED",
+        )
+    if not request.courses:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Au moins une matière suivie est requise pour lancer la pré-analyse",
+            "EQUIVALENCE_COURSES_REQUIRED",
+        )
+
+    program = db.scalar(
+        select(Program)
+        .where(Program.id == request.target_program_id)
+        .options(selectinload(Program.courses))
+    )
+    if program is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Formation introuvable", "PROGRAM_NOT_FOUND")
+
+    try:
+        analysis = analyze_equivalence(request, program, llm)
+    except CurriculumMissingError as exc:
+        raise ApiError(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc), "PROGRAM_CURRICULUM_MISSING") from exc
+
+    report = EquivalenceReport(
+        equivalence_request_id=request.id,
+        target_program_id=program.id,
+        status=EquivalenceReportStatus.a_examiner,
+        indicative_rate=analysis.indicative_rate,
+        course_matches=analysis.course_matches,
+        missing_courses=analysis.missing_courses,
+        summary=analysis.summary,
+        analysis_source=analysis.analysis_source,
+        generated_by_model=analysis.generated_by_model,
+        generated_by_id=user.id,
+    )
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return report
+
+
+@router.get("/equivalences/{reference}/reports", response_model=list[EquivalenceReportOut])
+def list_equivalence_reports(reference: str, db: DbDep, user: CurrentUser):
+    request = _loaded_request(db, reference)
+    _check_view_access(db, request, user)
+    return request.reports
+
+
+@router.get("/equivalences/{reference}/reports/{report_id}", response_model=EquivalenceReportOut)
+def read_equivalence_report(reference: str, report_id: uuid.UUID, db: DbDep, user: CurrentUser):
+    request = _loaded_request(db, reference)
+    _check_view_access(db, request, user)
+    return _get_report(db, request, report_id)
+
+
+@router.post("/equivalences/{reference}/reports/{report_id}/decision", response_model=EquivalenceReportOut)
+def decide_equivalence_report(
+    reference: str,
+    report_id: uuid.UUID,
+    payload: ReportDecisionIn,
+    db: DbDep,
+    user: CurrentUser,
+):
+    if user.role not in REVIEWER_ROLES:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "Seul un responsable académique peut valider ou refuser un rapport d'équivalence",
+            "FORBIDDEN",
+        )
+    request = _loaded_request(db, reference)
+    _check_scope(db, request, user)
+    report = _get_report(db, request, report_id)
+    try:
+        change_status(db, report, payload.status, RESPONSABLE, user_id=user.id, comment=payload.comment)
+        if payload.finalize_request:
+            target_req_status = (
+                EquivalenceStatus.acceptee
+                if payload.status == EquivalenceReportStatus.valide
+                else EquivalenceStatus.refusee
+            )
+            if request.status == EquivalenceStatus.soumise:
+                change_status(
+                    db, request, EquivalenceStatus.en_traitement, RESPONSABLE, user_id=user.id, comment=payload.comment
+                )
+            change_status(db, request, target_req_status, RESPONSABLE, user_id=user.id, comment=payload.comment)
+    except TransitionError as exc:
+        db.rollback()
+        raise ApiError(status.HTTP_409_CONFLICT, str(exc), "INVALID_TRANSITION") from exc
+    db.commit()
+    db.refresh(report)
+    return report

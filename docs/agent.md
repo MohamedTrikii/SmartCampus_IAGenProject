@@ -105,6 +105,9 @@ Outils disponibles (tous en lecture, ouverts aux visiteurs) :
 | `search_programs` | SA-65 | formations par établissement, niveau, mot-clé (sans casse ni accents), 10 au plus |
 | `get_program` | SA-65 | détail d'une formation ; **frais officiels seulement**, toujours présentés comme indicatifs ; codes proches proposés si le code est faux |
 | `evaluate_orientation` | SA-66 | applique les règles des responsables au profil : questions à poser, éligibilité par formation (avec la raison officielle), frais après remise ; retient le profil dans la conversation |
+| `start_interview` | SA-79 | démarre ou reprend un entretien interactif (`SIGNED_IN`), sélectionne/génère les questions et renvoie la question en cours |
+| `submit_interview_answer` | SA-79 / SA-80 | enregistre la réponse, gère la relance si réponse brève, avance à la question suivante et génère le rapport à la fin |
+| `get_interview_status` | SA-79 | consulte la progression de l'entretien en cours ou le bilan généré |
 
 À venir : documents (RAG), préinscription et rendez-vous.
 
