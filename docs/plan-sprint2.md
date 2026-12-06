@@ -62,7 +62,59 @@ Pour chacun : ce qui est livré, ce qu'il fait maintenant, et ce qu'il attend de
 | ② Ensuite | Disponible en renfort : à décider en équipe (par exemple SA-75 de Yassine) | décision d'équipe | Yassine |
 | — | Relire SA-57, SA-58 (Skandar) et SA-48, SA-74, SA-75 (Yassine) | les PR à relire | Skandar, Yassine |
 
-## 3. Les 12 tâches restantes, dans l'ordre
+## 3. Backlog complet du Sprint 2 (issues #42 à #82)
+
+Toutes les issues du milestone Sprint 2, dans l'ordre du backlog : chaque story suivie de ses tâches.
+**Attend** = ce qui doit être fusionné avant ; **Débloque** = ce qui attend cette issue.
+États : ✅ Livré · 🟡 Maintenant (aucun blocage) · ⏳ Ensuite / Enfin (attend une autre issue).
+
+| Issue | Type | Ticket | Intitulé | Assigné | État | Attend | Débloque |
+|---|---|---|---|---|---|---|---|
+| **#42** | Story | — | Gérer et publier les documents officiels | Yassine | ✅ Livré | — | — |
+| #43 | Tâche | SA-41 | Développer les API de gestion des documents | Yassine | ✅ Livré (PR #92) | — | — |
+| #44 | Tâche | SA-42 | Enregistrer les fichiers et leurs informations | Yassine | ✅ Livré (PR #92) | — | — |
+| **#45** | Story | — | Préparer les documents pour la recherche intelligente (RAG) | Skandar | ⏳ Reste SA-44 | #46 SA-44 | — |
+| #46 | Tâche | SA-44 | Extraire le texte des documents | Skandar | ⏳ Ensuite | #51 SA-49 (`pdf_text.py`) | — |
+| #47 | Tâche | SA-45 | Découper les textes et générer les embeddings | Skandar | ✅ Livré (PR #95) | — | — |
+| #48 | Tâche | SA-46 | Créer et alimenter la base de données vectorielle | Skandar | ✅ Livré (PR #95) | — | #51 SA-49, #54 SA-53 |
+| **#49** | Story | — | Synchroniser automatiquement PostgreSQL et la base vectorielle | Yassine | ⏳ En cours | #50, #51, #52 | — |
+| #50 | Tâche | SA-48 | Détecter les changements des documents | Yassine | 🟡 Maintenant (à compléter : tests, httpx) | — | — |
+| #51 | Tâche | SA-49 | Automatiser le traitement et l'indexation | Yassine | 🟡 Maintenant (PR #97 à refaire) | `embeddings.py` de #54 SA-53 (pour fusionner) | #46 SA-44, #52 SA-50 |
+| #52 | Tâche | SA-50 | Gérer les modifications, suppressions et erreurs | Yassine | ⏳ Ensuite (PR #100 à adapter) | #51 SA-49 | — |
+| **#53** | Story | — | Répondre aux candidats à partir des documents officiels | Skandar | ⏳ À faire | #54, #55, #56 | — |
+| #54 | Tâche | SA-53 | Développer la recherche dans la base vectorielle | Skandar | 🟡 Maintenant | — | #51 SA-49, #55 SA-54, outil agent (Mohamed) |
+| #55 | Tâche | SA-54 | Transmettre les passages retrouvés au LLM | Skandar (+ Mohamed : outil de l'agent) | ⏳ Ensuite | #54 SA-53 | #56 SA-55 |
+| #56 | Tâche | SA-55 | Créer une API de réponse avec sources | Skandar | ⏳ Enfin | #55 SA-54 | #59 SA-58 |
+| **#57** | Story | — | Évaluer la qualité du système RAG | Skandar | ⏳ À faire | #58, #59 | — |
+| #58 | Tâche | SA-57 | Préparer les questions de test du RAG | Skandar | 🟡 Maintenant | — | #59 SA-58 |
+| #59 | Tâche | SA-58 | Tester et améliorer la recherche RAG | Skandar | ⏳ Enfin | #56 SA-55, #58 SA-57 | Livraison #83 |
+| **#60** | Story | — | Concevoir et développer l'orchestration de l'agent IA | Mohamed | ✅ Livré | — | — |
+| #61 | Tâche | SA-61 | Choisir l'architecture agentique | Mohamed | ✅ Livré (PR #84) | — | — |
+| #62 | Tâche | SA-62 | Développer la sélection et l'appel des outils | Mohamed | ✅ Livré (PR #89) | — | — |
+| #63 | Tâche | SA-63 | Sécuriser l'exécution des actions de l'agent | Mohamed | ✅ Livré (PR #89) | — | — |
+| **#64** | Story | — | Proposer une orientation adaptée au profil du candidat | Mohamed | ✅ Livré | — | — |
+| #65 | Tâche | SA-65 | Connecter les outils de consultation des formations | Mohamed | ✅ Livré (PR #89) | — | — |
+| #66 | Tâche | SA-66 | Développer le parcours d'orientation personnalisée | Mohamed | ✅ Livré (PR #89) | — | — |
+| #67 | Tâche | SA-67 | Préparer la configuration des outils disponibles | Mohamed | ✅ Livré (PR #89) | — | — |
+| **#68** | Story | — | Obtenir une pré-analyse des équivalences académiques | Ibrahim | ✅ Livré | — | — |
+| #69 | Tâche | SA-70 | Créer le dossier de demande d'équivalence | Ibrahim | ✅ Livré (PR #6) | — | — |
+| #70 | Tâche | SA-71 | Comparer les matières et calculer les correspondances | Ibrahim | ✅ Livré (PR #98) | — | — |
+| #71 | Tâche | SA-72 | Générer le rapport et préparer la décision humaine | Ibrahim | ✅ Livré (PR #98) | — | — |
+| **#72** | Story | — | Effectuer une préinscription et réserver un rendez-vous | Yassine | ⏳ À faire | #73, #74, #75 | — |
+| #73 | Tâche | SA-74 | Développer le service de préinscription | Yassine | 🟡 Maintenant | — | #75 SA-76 |
+| #74 | Tâche | SA-75 | Développer la gestion des rendez-vous | Yassine (renfort Ibrahim possible) | 🟡 Maintenant | — | #75 SA-76 |
+| #75 | Tâche | SA-76 | Permettre à l'agent d'accompagner ces démarches | Yassine | ⏳ Enfin | #73 SA-74, #74 SA-75 | Livraison #83 |
+| **#76** | Story | — | Passer un entretien intelligent et recevoir un rapport de compétences | Ibrahim | ✅ Livré | — | — |
+| #77 | Tâche | SA-78 | Créer la banque de questions et les critères d'évaluation | Ibrahim | ✅ Livré | — | — |
+| #78 | Tâche | SA-79 | Développer l'entretien interactif | Ibrahim | ✅ Livré (PR #99), suivi `start_interview` 🟡 | — | — |
+| #79 | Tâche | SA-80 | Évaluer les réponses et générer le rapport de compétences | Ibrahim | ✅ Livré (PR #99) | — | — |
+| #80 | Tâche | SA-81 | Historique des discussions gardé dans le navigateur | Mohamed | ✅ Livré (PR #2) | — | — |
+| #81 | Tâche | SA-82 | Connexion avec Google, Microsoft, Facebook et LinkedIn | Mohamed | ✅ Livré (PR #4) | — | — |
+| #82 | Tâche | SA-83 | Règles métier définies par les responsables | Mohamed | ✅ Livré (PR #3) | — | #66 SA-66 (règles utilisées par l'agent) |
+
+**Hors issue :** l'outil `search_documents` de l'agent (Mohamed, avec #55 SA-54, attend #54 SA-53) et la livraison PR #83 develop → main (Mohamed, attend #46, #50, #51, #52, #54, #55, #56, #58, #59, #73, #74, #75).
+
+## 4. Les 12 tâches restantes, dans l'ordre
 
 La colonne « Attend » dit ce qui doit être fusionné avant de pouvoir finir.
 
@@ -83,7 +135,7 @@ La colonne « Attend » dit ce qui doit être fusionné avant de pouvoir finir.
 
 > **Hors ticket, en parallèle :** Ibrahim passe `start_interview` en outil « action » avec confirmation (règle SA-63, suite de la PR #99), relu par Mohamed. Mohamed relit les PR de la vague 1, mesure les appels d'outils de qwen2.5:3b et rédige `docs/sprint2-review.md`. Ibrahim, ses tâches finies, est disponible en renfort : à décider en équipe (par exemple SA-75).
 
-## 4. Déjà livré dans develop : 16 tâches
+## 5. Déjà livré dans develop : 16 tâches
 
 Fusionné et CI verte. SA-48 est fusionnée mais incomplète : elle figure dans les tâches restantes.
 
@@ -106,7 +158,7 @@ Fusionné et CI verte. SA-48 est fusionnée mais incomplète : elle figure dans 
 | SA-79 | #78 | Entretien interactif | Ibrahim | PR #99 |
 | SA-80 | #79 | Évaluer les réponses, rapport de compétences | Ibrahim | PR #99 |
 
-## 5. Sept règles pour ne plus se marcher dessus
+## 6. Sept règles pour ne plus se marcher dessus
 
 1. **Une tâche, une issue, une branche.** Toujours partir de `develop` à jour : `git checkout develop && git pull`, puis `git checkout -b feature/SA-xx-nom`. Ne jamais copier un ancien dossier par-dessus le dépôt.
 2. **Une PR par tâche, vers develop.** Titre `SA-xx: …`, description remplie, `Closes #issue`, CI verte, une approbation du relecteur indiqué. On ne fusionne pas une PR marquée « changes requested ».
@@ -116,7 +168,7 @@ Fusionné et CI verte. SA-48 est fusionnée mais incomplète : elle figure dans 
 6. **L'agent n'écrit jamais sans confirmation.** Un outil qui crée ou modifie des données est déclaré `kind=action` avec sa question de confirmation. Aucune décision officielle par l'IA : statuts via `change_status()` par un humain.
 7. **Dépendance = le dire dans la PR.** Si une PR attend une autre, l'écrire en tête de description (« Dépend de #… ») et la passer en brouillon jusqu'à la fusion de l'autre.
 
-## 6. Issues à fermer : le travail est fait
+## 7. Issues à fermer : le travail est fait
 
 Ces issues sont encore ouvertes alors que le code est dans `develop`. « Closes #… » ne ferme une issue qu'à la fusion dans la branche par défaut (`main`) : il faut les fermer à la main, ou elles se fermeront avec la PR de livraison #83.
 
