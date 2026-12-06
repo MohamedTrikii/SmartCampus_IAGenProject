@@ -34,6 +34,9 @@ jobs:
       - run: pytest
       - name: Banc d'évaluation LLM (mode fake)
         run: python ../llm-eval/evaluate.py --models fake
+      - name: Préparation des données RAG (src/, tests/ à la racine, SA-44 / SA-45)
+        working-directory: .
+        run: pip install -r requirements.txt && python -m pytest tests -q
 
   migrations:
     name: migrations (PostgreSQL + pgvector)
