@@ -37,11 +37,15 @@ def create_pre_registration(
     if program_id is None:
         return {"erreur": "Formation introuvable dans le catalogue."}
 
-    application = create_application(
-        context.db,
-        candidate_id=context.user.id,
-        program_id=program_id,
-    )
+    try:
+        application = create_application(
+            context.db,
+            candidate_id=context.user.id,
+            program_id=program_id,
+        )
+    except ValueError as exc:
+        return {"erreur": f"Impossible de créer la préinscription : {exc}"}
+
     return {
         "reference": application.reference,
         "statut": application.status.value,
@@ -68,7 +72,7 @@ class AppointmentBookingParams(BaseModel):
     roles=frozenset({UserRole.candidate.value}),
     kind=ToolKind.action,
     confirmation=(
-        "Confirme-tu la réservation du créneau n°{slot_id} "
+        "Confirmes-tu la réservation du créneau n°{slot_id} "
         "pour le dossier {application_reference} ?"
     ),
 )

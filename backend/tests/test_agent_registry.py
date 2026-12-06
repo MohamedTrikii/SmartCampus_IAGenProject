@@ -173,3 +173,34 @@ def test_pre_registration_creates_draft_only_after_confirmation(
     assert new_drafts[0].reference == result["reference"]
     assert result["reference"].startswith("PRE-")
     assert result["statut"] == "brouillon"
+
+
+def test_pre_registration_reports_create_application_value_error(
+    db, candidate, application, monkeypatch
+):
+    from app.agent.registry import ToolCall, ToolContext
+    from app.agent.tools import demarches
+    from app.db.models import Program
+
+    program = db.get(Program, application.program_id)
+    assert program is not None
+
+    def reject_application(*args, **kwargs):
+        raise ValueError("Formation introuvable.")
+
+    monkeypatch.setattr(demarches, "create_application", reject_application)
+    executor = REGISTRY.executor(ToolContext(db=db, user=candidate))
+    call = ToolCall(
+        id="sa76-pre-registration-error",
+        name="create_pre_registration",
+        arguments={"program_code": program.code},
+    )
+
+    pending = executor.execute(call)
+    assert pending.needs_confirmation is True
+
+    result = executor.execute_confirmed(call)
+
+    assert json.loads(result.content) == {
+        "erreur": "Impossible de créer la préinscription : Formation introuvable."
+    }

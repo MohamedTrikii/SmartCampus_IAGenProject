@@ -55,3 +55,4 @@ def test_appointment_is_booked_only_after_confirmation(db, candidate, applicatio
     assert appointment.status == AppointmentStatus.en_attente
     db.refresh(slot)
     assert slot.is_booked is True
+    assert application.status == ApplicationStatus.entretien_planifie

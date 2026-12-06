@@ -260,8 +260,10 @@ def test_chat_books_appointment_only_after_yes(client, session_id, db, applicati
     )
     assert proposed.status_code == 200, proposed.text
     proposal = proposed.json()
-    assert f"créneau n°{slot_id}" in proposal["reply"]
-    assert reference in proposal["reply"]
+    assert proposal["reply"] == (
+        f"Confirmes-tu la réservation du créneau n°{slot_id} "
+        f"pour le dossier {reference} ?"
+    )
     assert db.scalars(appointments).all() == []
     assert db.get(AvailabilitySlot, slot_id).is_booked is False
     db.rollback()
@@ -277,6 +279,8 @@ def test_chat_books_appointment_only_after_yes(client, session_id, db, applicati
     assert appointment.slot_id == slot_id
     assert appointment.status == AppointmentStatus.en_attente
     assert db.get(AvailabilitySlot, slot_id).is_booked is True
+    db.refresh(application)
+    assert application.status == ApplicationStatus.entretien_planifie
 
     conversation = db.get(Conversation, UUID(proposal["conversation_id"]))
     assert conversation is not None
