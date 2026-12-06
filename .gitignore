@@ -16,6 +16,9 @@ venv/
 htmlcov/
 *.db
 *.sqlite3
+uploads/
+/documents/
+/backend/documents/
 
 # --- Node / Next.js ---
 node_modules/

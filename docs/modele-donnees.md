@@ -1,6 +1,6 @@
 # Modèle de données — diagramme de classes (SA-11, SA-15)
 
-21 tables PostgreSQL 16 (+ extension `pgvector` activée pour le RAG du sprint 2).
+24 tables PostgreSQL 16 (+ extension `pgvector` activée pour le RAG du sprint 2).
 Code : `backend/app/db/models.py` (socle) et `backend/app/db/models_workflow.py` (workflows métier).
 
 Migrations Alembic (`backend/alembic/versions/`) :
@@ -10,6 +10,14 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0001` | socle : utilisateurs, sessions visiteurs, établissements, formations, conditions, frais, conversations, messages, documents officiels ; active `vector` si disponible |
 | `0002` | workflows métier : profils, préinscriptions, recommandations, équivalences, pièces, QCM, créneaux, RDV, entretiens, notifications, historique des statuts |
 | `0003` | synchronisation automatique : `catalog_sync_runs`, empreintes et dates des pages, `data_source`, durée nullable |
+| `0004` | règles métier configurables |
+| `0005` | comptes de connexion externes |
+| `0006` | banque de questions et critères de notation par formation |
+| `0007` | journal des actions de l'agent |
+| `0008` | passages RAG et embeddings (`rag_chunks`, pgvector) |
+| `0009` | matières d'équivalence et texte extrait des pièces |
+| `0010` | matières officielles des programmes (`program_courses`) et rapports de pré-analyse d'équivalence (`equivalence_reports`) |
+| `0011` | sessions d'entretien interactif (`interview_sessions`) et rapports de compétences (`competency_reports`) |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
@@ -25,7 +33,7 @@ classDiagram
     class User {
       UUID id
       email (unique)
-      password_hash
+      password_hash (nullable : connexion sociale)
       full_name
       role : UserRole
       is_active
@@ -40,6 +48,14 @@ classDiagram
       direction
       admin
     }
+    class UserIdentity {
+      int id
+      provider (google, microsoft, facebook, linkedin)
+      subject
+      email
+      last_login_at
+    }
+    User "1" *-- "*" UserIdentity : comptes externes (SA-82)
     class VisitorSession {
       UUID id
       user_id (nullable)
@@ -181,10 +197,21 @@ classDiagram
       status : EquivalenceStatus
       decided_at
     }
+    class EquivalenceCourse {
+      name
+      academic_year
+      semester
+      grade
+      max_grade
+      credits
+      description
+      extracted
+    }
     class Attachment {
       doc_type
       storage_path
       is_verified
+      extracted_text
     }
     class Quiz {
       questions : JSON
@@ -193,6 +220,26 @@ classDiagram
       summary_for_interviewer
       status
       deadline_at
+    }
+    class QuestionBankQuestion {
+      dimension : QuestionDimension
+      question_type : QuestionType
+      difficulty : QuestionDifficulty
+      prompt
+      options : JSON
+      max_score
+      is_active
+    }
+    class QuestionReferenceAnswer {
+      answer_text
+      is_correct
+      position
+    }
+    class QuestionEvaluationCriterion {
+      name
+      description
+      max_points
+      position
     }
     class AvailabilitySlot {
       starts_at
@@ -235,7 +282,12 @@ classDiagram
     User "1" -- "*" EquivalenceRequest
     Application "1" *-- "*" Attachment
     EquivalenceRequest "1" *-- "*" Attachment
+    EquivalenceRequest "1" *-- "*" EquivalenceCourse
+    EquivalenceCourse "*" --> "0..1" Attachment : pièce source
     Application "1" *-- "*" Quiz
+    Program "1" *-- "*" QuestionBankQuestion
+    QuestionBankQuestion "1" *-- "*" QuestionReferenceAnswer
+    QuestionBankQuestion "1" *-- "*" QuestionEvaluationCriterion
     User "1" -- "*" AvailabilitySlot : resp. entretien
     Application "1" -- "*" Appointment
     Appointment "*" -- "0..1" AvailabilitySlot
@@ -247,6 +299,58 @@ classDiagram
 Règles d'intégrité notables :
 
 - une pièce jointe appartient **soit** à une préinscription **soit** à une équivalence (`ck_attachment_single_owner`) ;
+- un relevé d'équivalence conserve le texte PDF extrait ; les matières associées restent modifiables par le candidat ;
+- une demande d'équivalence ne peut être soumise sans un relevé de notes et au moins une matière (`workflow.py`) ;
+- les notes sont positives ou nulles, ne dépassent pas la note maximale et les crédits sont strictement positifs ;
 - un seul tarif par (formation, année universitaire, type de frais) (`uq_program_fees_program_year_type`) ;
 - `programs.duration_years` est **nullable** : une durée non écrite sur le site officiel n'est jamais inventée ;
 - les statuts ne changent que via `app/domain/workflow.py::change_status()`, qui écrit dans `status_history`.
+- un compte externe est unique par (fournisseur, identifiant) (`uq_user_identities_provider_subject`) ;
+- une remise est comprise entre 0 (exclu) et 100 % (`discount_percent_range`).
+
+## Règles métier (SA-83)
+
+```mermaid
+classDiagram
+    class BusinessRule {
+      +int id
+      +RuleKind kind
+      +str name
+      +ProgramLevel? program_level
+      +str field
+      +str? operator
+      +json? value
+      +decimal? discount_percent
+      +str? fee_type
+      +str? question
+      +str? message
+      +int priority
+      +bool is_active
+    }
+    Institution "0..1" -- "*" BusinessRule : portée
+    Program "0..1" -- "*" BusinessRule : portée
+    User "0..1" -- "*" BusinessRule : créée par
+```
+
+`RuleKind` : `eligibility`, `discount`, `required_info`. Détails : [`regles-metier.md`](regles-metier.md).
+
+## Journal de l'agent (SA-63)
+
+```mermaid
+classDiagram
+    class AgentToolCall {
+      +int id
+      +str role
+      +str tool
+      +str? kind
+      +json arguments
+      +str status
+      +str? result
+      +datetime created_at
+    }
+    Conversation "0..1" -- "*" AgentToolCall : appels d'outils
+    User "0..1" -- "*" AgentToolCall : utilisateur connecté
+```
+
+`status` : `executed`, `refused`, `invalid`, `error`, `pending_confirmation`, `confirmed`, `cancelled`, `expired`.
+Détails : [`agent.md`](agent.md) § 6 bis.

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
 
     visitor_session_days: int = 7
     chat_history_window: int = 12  # nombre de messages renvoyés au LLM (mémoire courte)
+    upload_dir: str = "uploads"
+    # PDF officiels déposés par l'administration ou collectés par la synchronisation (SA-41, SA-42, SA-48)
+    documents_dir: str = "documents"
 
     # LLM : "openai" = toute API compatible OpenAI (Ollama, vLLM, Groq...), "fake" = tests
     llm_provider: str = "openai"
@@ -26,7 +29,28 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.3
     llm_timeout_s: float = 120.0
 
+    # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
+    agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)
+    agent_max_steps: int = 3
+    # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
+    agent_disabled_tools: list[str] = []
+
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    # Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82). Un fournisseur n'apparaît que si son
+    # identifiant ET son secret sont renseignés. URL de retour à déclarer chez le fournisseur :
+    #   {PUBLIC_API_URL}/api/v1/auth/oauth/<fournisseur>/callback
+    public_api_url: str = "http://localhost:8000"
+    frontend_url: str = "http://localhost:3000"
+    oauth_google_client_id: str = ""
+    oauth_google_client_secret: str = ""
+    oauth_microsoft_client_id: str = ""
+    oauth_microsoft_client_secret: str = ""
+    oauth_microsoft_tenant: str = "common"  # common = comptes personnels et professionnels
+    oauth_facebook_client_id: str = ""
+    oauth_facebook_client_secret: str = ""
+    oauth_linkedin_client_id: str = ""
+    oauth_linkedin_client_secret: str = ""
 
     # Synchronisation automatique du catalogue depuis les sites officiels
     sync_sites: str = "IIT,ISB,ISA,2I2S,NAU"

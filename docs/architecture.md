@@ -95,7 +95,7 @@ contrat API du frontend.
 6. **L'IA passe par des outils du backend** : elle ne modifie jamais la base directement ; elle appelle des
    outils (ex. `get_program`, `create_preregistration`) soumis aux mêmes règles d'autorisation, et tout
    changement de statut passe par `change_status()`. **Elle ne prend jamais de décision officielle**
-   (validation de recommandation, acceptation, refus, inscription) : *human-in-the-loop*.
+   (validation de recommandation, acceptation, refus, inscription) : *human-in-the-loop*. Architecture de l'agent (graphe LangGraph, outils, arrêts) : [`agent.md`](agent.md).
 7. **Pas de données personnelles avant consentement** : un visiteur anonyme ne fournit aucune donnée
    personnelle (la session ne stocke que la langue et le user-agent) ; nom, email, notes et pièces ne sont
    collectés qu'après création de compte et consentement explicite à la préinscription.
@@ -151,3 +151,10 @@ sequenceDiagram
   pour un rapport sans suppression).
 - Une session rattachée à un compte (inscription ou connexion) n'est **jamais** purgée : l'historique
   appartient alors au candidat identifié et suit son compte sur tous ses appareils.
+- **Historique dans le navigateur (SA-81)** : le frontend garde aussi une copie des discussions dans le
+  `localStorage` (`smartcampus_chat_history`, 20 conversations et 100 messages au plus, plus l'id de la
+  dernière ouverte). En revenant sur le site, le visiteur sans compte retrouve sa dernière discussion et la
+  liste « Mes discussions ». Le serveur reste la source de vérité : la copie locale est remplacée par sa
+  version dès qu'il répond. Si la session a expiré ou a été purgée, la discussion reste lisible sur
+  l'appareil et le message suivant ouvre une nouvelle conversation. La déconnexion efface cette copie.
+  Rien n'est envoyé au LLM ni à la base depuis le navigateur (règle n°1).

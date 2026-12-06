@@ -17,9 +17,9 @@ class RecordingLLM(LLMClient):
         super().__init__("fake")
         self.calls: list[list[dict]] = []
 
-    def chat(self, messages):
+    def chat(self, messages, tools=None):
         self.calls.append(messages)
-        return super().chat(messages)
+        return super().chat(messages, tools)
 
 
 @pytest.fixture()
@@ -104,7 +104,7 @@ def test_sessions_are_isolated(client, session_id):
 
 def test_llm_unavailable_returns_503_and_saves_nothing(client, session_id, db):
     class DownLLM(LLMClient):
-        def chat(self, messages):
+        def chat(self, messages, tools=None):
             raise LLMUnavailable("ConnectError")
 
     app.dependency_overrides[get_llm] = lambda: DownLLM("openai")
