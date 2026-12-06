@@ -131,3 +131,157 @@ def test_signed_in_tools_are_hidden_from_visitors(client, session_id, demo_actio
     llm = use(ScriptedLLM(LLMResult("Connecte-toi d'abord.", "qwen", 1)))
     send(client, session_id, "réserve-moi lundi 10h")
     assert "demo_booking" not in {t["function"]["name"] for t in llm.calls[0][1]}
+
+
+def test_chat_creates_pre_registration_only_after_yes(client, session_id, db):
+    from uuid import UUID
+
+    from app.db.models import Program
+    from app.db.models_workflow import Application, ApplicationStatus
+    from conftest import login, register
+
+    email = "sa76-chat@test.tn"
+    password = "motdepasse1"
+    candidate_id = UUID(register(client, email, password)["id"])
+    headers = {**login(client, email, password), "X-Session-Id": session_id}
+
+    program_code = "IIT-LIC-INFO"
+    program_id = db.scalar(
+        select(Program.id).where(Program.code == program_code)
+    )
+    assert program_id is not None
+
+    candidate_applications = select(Application).where(
+        Application.candidate_id == candidate_id
+    )
+    assert db.scalars(candidate_applications).all() == []
+    db.rollback()
+
+    use(
+        ScriptedLLM(
+            LLMResult(
+                "", "qwen", 1,
+                [
+                    ToolCall(
+                        "c1",
+                        "create_pre_registration",
+                        {"program_code": program_code},
+                    )
+                ],
+            ),
+            LLMResult("Ton brouillon de préinscription a été créé.", "qwen", 1),
+        )
+    )
+
+    proposed = client.post(
+        f"{API}/chat/messages",
+        json={"message": f"Je veux me préinscrire à la formation {program_code}"},
+        headers=headers,
+    )
+    assert proposed.status_code == 200, proposed.text
+    proposal = proposed.json()
+    assert proposal["reply"] == (
+        f"Veux-tu créer un brouillon de préinscription pour la formation {program_code} ?"
+    )
+    assert db.scalars(candidate_applications).all() == []
+    db.rollback()
+
+    confirmed = client.post(
+        f"{API}/chat/messages",
+        json={"message": "oui", "conversation_id": proposal["conversation_id"]},
+        headers=headers,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+    drafts = db.scalars(candidate_applications).all()
+    assert len(drafts) == 1
+    assert drafts[0].status == ApplicationStatus.brouillon
+    assert drafts[0].program_id == program_id
+    assert drafts[0].reference.startswith("PRE-")
+
+    conversation = db.get(Conversation, UUID(proposal["conversation_id"]))
+    assert conversation is not None
+    assert "pending_action" not in (conversation.memory or {})
+    
+    
+def test_chat_books_appointment_only_after_yes(client, session_id, db, application):
+    from datetime import datetime, timedelta, timezone
+    from uuid import UUID
+
+    from app.db.models import User
+    from app.db.models_workflow import (
+        ApplicationStatus,
+        Appointment,
+        AppointmentStatus,
+        AvailabilitySlot,
+    )
+    from conftest import ADMIN, login, register
+
+    email = "sa76-rdv-chat@test.tn"
+    password = "motdepasse1"
+    db.commit()  # Termine la transaction ouverte par la fixture application.
+    candidate_id = UUID(register(client, email, password)["id"])
+    headers = {**login(client, email, password), "X-Session-Id": session_id}
+
+    interviewer_id = db.scalar(select(User.id).where(User.email == ADMIN[0]))
+    assert interviewer_id is not None
+
+    application.candidate_id = candidate_id
+    application.status = ApplicationStatus.prete_entretien
+    starts_at = datetime.now(timezone.utc) + timedelta(days=1)
+    slot = AvailabilitySlot(
+        interviewer_id=interviewer_id,
+        starts_at=starts_at,
+        ends_at=starts_at + timedelta(minutes=30),
+        is_booked=False,
+    )
+    db.add(slot)
+    db.flush()
+    application_id = application.id
+    reference = application.reference
+    slot_id = slot.id
+    db.commit()
+
+    arguments = {"application_reference": reference, "slot_id": slot_id}
+    use(
+        ScriptedLLM(
+            LLMResult("", "qwen", 1, [ToolCall("c1", "book_appointment", arguments)]),
+            LLMResult("Ton rendez-vous est en attente.", "qwen", 1),
+        )
+    )
+
+    appointments = select(Appointment).where(
+        Appointment.application_id == application_id
+    )
+    proposed = client.post(
+        f"{API}/chat/messages",
+        json={"message": f"Réserve le créneau {slot_id} pour mon dossier {reference}."},
+        headers=headers,
+    )
+    assert proposed.status_code == 200, proposed.text
+    proposal = proposed.json()
+    assert proposal["reply"] == (
+        f"Confirmes-tu la réservation du créneau n°{slot_id} "
+        f"pour le dossier {reference} ?"
+    )
+    assert db.scalars(appointments).all() == []
+    assert db.get(AvailabilitySlot, slot_id).is_booked is False
+    db.rollback()
+
+    confirmed = client.post(
+        f"{API}/chat/messages",
+        json={"message": "oui", "conversation_id": proposal["conversation_id"]},
+        headers=headers,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+    appointment = db.scalars(appointments).one()
+    assert appointment.slot_id == slot_id
+    assert appointment.status == AppointmentStatus.en_attente
+    assert db.get(AvailabilitySlot, slot_id).is_booked is True
+    db.refresh(application)
+    assert application.status == ApplicationStatus.entretien_planifie
+
+    conversation = db.get(Conversation, UUID(proposal["conversation_id"]))
+    assert conversation is not None
+    assert "pending_action" not in (conversation.memory or {})
