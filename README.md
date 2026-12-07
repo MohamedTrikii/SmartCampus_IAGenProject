@@ -122,7 +122,16 @@ Tests backend : `cd backend && pytest` (SQLite en mémoire, LLM et sites simulé
 - Branches : `main` (stable, protégée) ← `develop` (intégration) ← `feature/SA-xx-description`
 - Une branche par ticket Project Supervision ; Pull Request vers `develop`, relue par au moins 1 membre
 - Commits : `SA-xx: description` (relie le commit au ticket)
-- `develop` → `main` en fin de sprint, après la revue
+- `develop` → `main` en fin de sprint, après la revue : `main` = un commit par sprint, tag `v0.N.0-sprintN` + Release
+
+## Scrum
+
+| | |
+|---|---|
+| 📋 Tableau (backlog, sprint courant, kanban, roadmap) | [Project « SmartCampus AI — Scrum »](https://github.com/users/MohamedTrikii/projects/7) |
+| 🏁 Sprints | [Milestones](https://github.com/MohamedTrikii/SmartCampus_IAGenProject/milestones) · [Releases](https://github.com/MohamedTrikii/SmartCampus_IAGenProject/releases) |
+| 📐 Cérémonies, Definition of Ready / Done, livraison | [docs/scrum.md](docs/scrum.md) |
+| 📦 Incréments livrés | `git log --oneline main` |
 
 ## Definition of Done
 
