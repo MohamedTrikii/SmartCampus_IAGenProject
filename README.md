@@ -128,7 +128,7 @@ Tests backend : `cd backend && pytest` (SQLite en mémoire, LLM et sites simulé
 
 | | |
 |---|---|
-| 📋 Tableau (backlog, sprint courant, kanban, roadmap) | [Project « SmartCampus AI — Backlog »](https://github.com/users/MohamedTrikii/projects/7) |
+| 📋 Tableau (backlog, sprint courant, kanban, roadmap) | [Project « SmartCampus AI — Scrum »](https://github.com/users/MohamedTrikii/projects/7) |
 | 🏁 Sprints | [Milestones](https://github.com/MohamedTrikii/SmartCampus_IAGenProject/milestones) · [Releases](https://github.com/MohamedTrikii/SmartCampus_IAGenProject/releases) |
 | 📐 Cérémonies, Definition of Ready / Done, livraison | [docs/scrum.md](docs/scrum.md) |
 | 📦 Incréments livrés | `git log --oneline main` |

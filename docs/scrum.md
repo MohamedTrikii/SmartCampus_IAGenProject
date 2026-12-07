@@ -26,8 +26,8 @@ Chaque sprint correspond à une **itération** du champ *Sprint* du tableau et �
 
 | Artefact Scrum | Où le trouver |
 |---|---|
-| Product backlog | [Project « SmartCampus AI — Backlog »](https://github.com/users/MohamedTrikii/projects/7), vue *Product Backlog* (tableau trié par priorité) |
-| Sprint backlog | vue *Sprint courant* (kanban du sprint en cours, par membre) |
+| Product backlog | [Project « SmartCampus AI — Scrum »](https://github.com/users/MohamedTrikii/projects/7), vue *Product Backlog* (tableau trié par priorité) |
+| Sprint backlog | vue *Sprint courant* (kanban du sprint en cours, par membre) ; vue *Par membre* (travail livré par chacun) ; vue *Mes tâches* |
 | Avancement | vue *Kanban*, vue *Roadmap* (frise des sprints), barre de progression des milestones |
 | Hiérarchie | Epic → Story → Tâche `SA-xx`, en **sous-issues** (barre *Sub-issues progress*) |
 | Incrément | un commit par sprint sur `main`, tag `v0.N.0-sprintN` et GitHub Release |

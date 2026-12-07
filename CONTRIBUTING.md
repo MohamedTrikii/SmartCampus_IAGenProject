@@ -44,7 +44,7 @@ Dépôt : https://github.com/MohamedTrikii/SmartCampus_IAGenProject
 feature/SA-xx-nom ──PR + relecture + CI──► develop ──(fin de sprint) PR──► main ──► tag v0.N.0-sprintN + Release
 ```
 
-- **Backlog** : tableau GitHub Project « SmartCampus AI — Backlog » (colonnes Backlog → Todo → In Progress →
+- **Backlog** : tableau GitHub Project « SmartCampus AI — Scrum » (colonnes Backlog → Todo → In Progress →
   In Review → Done), avec les mêmes numéros `SA-xx` que Project Supervision (Visiora), qui reste le suivi de l'encadrant.
   Une issue par tâche, rattachée à sa story (sous-issue), assignée à son responsable, avec une milestone par sprint
   (`Sprint 1`, `Sprint 2`…) et un label de domaine (`agent`, `rag`, `documents`, `évaluation`, `frontend`, `sécurité`, `infra`).
