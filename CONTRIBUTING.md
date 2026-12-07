@@ -54,9 +54,11 @@ feature/SA-xx-nom ──PR + relecture + CI──► develop ──(fin de sprin
   avec 1 approbation d'un autre membre et la CI verte. Le relecteur est demandé automatiquement (`.github/CODEOWNERS`).
 - **Branches de tâche** : `feature/SA-xx-nom`, créées depuis `develop`, courtes (1 à 3 jours), supprimées après fusion.
   Mettre sa branche à jour avec `develop` avant de demander la relecture (`git pull origin develop`).
-- **Fin de sprint** : PR `develop` → `main` avec le modèle *livraison-sprint*
-  (`?template=livraison-sprint.md` dans l'URL de la PR), puis :
-  `git tag -a v0.N.0-sprintN -m "Sprint N" && git push origin v0.N.0-sprintN`
-  et `gh release create v0.N.0-sprintN --generate-notes`.
+- **Nouvelle issue** : modèles *User story*, *Tâche SA-xx* et *Anomalie* (onglet Issues → New issue).
+  La fusion d'une PR dans `develop` ferme les issues « Closes #n » (workflow `issues-develop.yml`).
+- **Fin de sprint** : `main` ne contient qu'un commit par sprint. PR `develop` → `main` intitulée
+  `Sprint N — <objectif>` avec le modèle *livraison-sprint* (`?template=livraison-sprint.md`), fusionnée en
+  **Squash and merge**, puis tag `v0.N.0-sprintN`, GitHub Release, et PR `main` → `develop` (merge commit) pour
+  rattacher `develop`. Procédure complète, cérémonies, Definition of Ready / Done : [docs/scrum.md](docs/scrum.md).
 - **Correctif urgent** : `hotfix/SA-xx-nom` créée depuis `main`, PR vers `main`, puis fusion de `main` dans `develop`.
 - **Versions** : `v0.0.0-sprint0` (initialisation), `v0.1.0-sprint1` (socle technique), `v0.2.0-sprint2` (RAG, agent, services), etc.
