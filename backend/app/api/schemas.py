@@ -114,7 +114,8 @@ class ChatOut(BaseModel):
 class RagAskIn(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: uuid.UUID | None = None
-    candidate_id: uuid.UUID
+    # facultatif : le candidat est identifié par son token ; s'il est fourni, il doit lui correspondre
+    candidate_id: uuid.UUID | None = None
 
 
 class RagSourceOut(BaseModel):
@@ -127,6 +128,7 @@ class RagSourceOut(BaseModel):
 
 
 class RagAskOut(BaseModel):
+    conversation_id: uuid.UUID
     answer: str
     sources: list[RagSourceOut]
     has_reliable_answer: bool

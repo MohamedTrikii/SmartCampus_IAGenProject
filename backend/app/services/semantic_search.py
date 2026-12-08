@@ -49,6 +49,20 @@ def _cosine(left: list[float], right: list[float]) -> float:
     return sum(a * b for a, b in zip(left, right, strict=True)) / (left_norm * right_norm)
 
 
+def _is_expired(value, now: datetime) -> bool:
+    """Date ISO 8601 (`Z` ou `+00:00`, ou date seule) ; une valeur illisible est traitée comme expirée."""
+    if value in (None, ""):
+        return False
+    try:
+        expires = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        log.warning("Date d'expiration illisible dans un passage RAG : exclu par prudence")
+        return True
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    return expires < now
+
+
 @lru_cache(maxsize=2)
 def _load_embedding_model(model_name: str):
     try:
@@ -85,14 +99,12 @@ class SemanticSearchService:
         return vector
 
     @staticmethod
-    def candidate_statement(vector: list[float], now: datetime | None = None):
-        """Construit la requête avec les règles de publication et d'expiration côté base."""
-        now = now or datetime.now(timezone.utc)
+    def candidate_statement(vector: list[float]):
+        """Construit la requête avec les règles de publication côté base (l'expiration est vérifiée ensuite)."""
         metadata = RagChunk.chunk_metadata
         status = metadata["status"].as_string()
         archived = metadata["archived"].as_boolean()
         deleted = metadata["deleted"].as_boolean()
-        expires_at = metadata["expires_at"].as_string()
         distance = RagChunk.embedding.cosine_distance(vector)
 
         return (
@@ -111,7 +123,6 @@ class SemanticSearchService:
                 or_(status.is_(None), status == "published"),
                 or_(archived.is_(None), archived.is_(False)),
                 or_(deleted.is_(None), deleted.is_(False)),
-                or_(expires_at.is_(None), expires_at >= now.isoformat()),
                 distance <= 1.0 - settings.rag_min_score,
             )
             .order_by(distance)
@@ -129,9 +140,12 @@ class SemanticSearchService:
             log.error("Échec d'accès à la base vectorielle (%s)", type(exc).__name__)
             raise SemanticSearchUnavailable("La recherche documentaire est temporairement indisponible.") from exc
 
+        now = datetime.now(timezone.utc)
         candidates = []
         for chunk, document_title, score in rows:
             metadata = chunk.chunk_metadata or {}
+            if _is_expired(metadata.get("expires_at"), now):
+                continue
             candidates.append(
                 SearchPassage(
                     chunk_id=chunk.chunk_id,

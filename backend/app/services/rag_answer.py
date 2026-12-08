@@ -25,10 +25,13 @@ def _tokens(text: str) -> list[str]:
 
 
 def _truncate(text: str, token_limit: int) -> str:
-    tokens = _tokens(text)
-    if len(tokens) <= token_limit:
-        return text
-    return " ".join(tokens[:token_limit])
+    """Coupe le texte d'origine après `token_limit` tokens, sans altérer la ponctuation ni les espaces."""
+    if token_limit <= 0:
+        return ""
+    for count, match in enumerate(re.finditer(r"\w+|[^\w\s]", text, flags=re.UNICODE), start=1):
+        if count == token_limit:
+            return text[: match.end()]
+    return text
 
 
 class PromptBuilder:
@@ -106,6 +109,8 @@ class RagAnswer:
     answer: str
     sources: list[SearchPassage]
     has_reliable_answer: bool
+    model: str | None = None
+    latency_ms: int | None = None
 
 
 class RagAnswerService:
@@ -134,13 +139,19 @@ class RagAnswerService:
             raise
 
         valid_references = set(range(1, len(passages) + 1))
+        cited: set[int] = set()
 
         def validate_reference(match: re.Match[str]) -> str:
             reference = int(match.group(1))
             if reference in valid_references:
+                cited.add(reference)
                 return match.group(0)
             log.warning("Le LLM a cité une référence absente des passages fournis")
             return ""
 
         answer = re.sub(r"\[(\d+)\]", validate_reference, result.content).strip()
-        return RagAnswer(answer, passages, True)
+        model, latency_ms = getattr(result, "model", None), getattr(result, "latency_ms", None)
+        if not cited:
+            # le modèle n'a cité aucun passage : la réponse n'est pas adossée aux documents
+            return RagAnswer(answer, passages, False, model, latency_ms)
+        return RagAnswer(answer, passages, True, model, latency_ms)
