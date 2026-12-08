@@ -75,7 +75,7 @@ def test_official_context_shows_duration_only_if_known(db):
 
 
 def test_system_prompt_rules():
-    for rule in ("5 phrases", "une seule question", "N'invente jamais", "indicatifs", "aucune décision officielle"):
+    for rule in ("5 sentences", "one question at a time", "Never invent", "indicative", "official decision"):
         assert rule in SYSTEM_PROMPT
 
 

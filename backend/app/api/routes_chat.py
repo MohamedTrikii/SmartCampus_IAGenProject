@@ -52,10 +52,10 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 log = logging.getLogger("smartcampus.chat")
 
 LANG_HINT = {
-    "fr": "Le candidat écrit en français : réponds en français.",
-    "ar": "Le candidat écrit en arabe : réponds en arabe.",
-    "tn": "Le candidat écrit en dialecte tunisien (lettres arabes) : réponds en tunisien.",
-    "arabizi": "Le candidat écrit en Arabizi tunisien (lettres latines + chiffres 3, 7, 9, 5) : réponds en Arabizi.",
+    "fr": "The candidate is writing in French: respond in French.",
+    "ar": "The candidate is writing in Arabic: respond in Arabic.",
+    "tn": "The candidate is writing in Tunisian dialect using Arabic letters: respond in Tunisian dialect.",
+    "arabizi": "The candidate is writing in Tunisian Arabizi using Latin letters and digits 3, 7, 9, 5: respond in Arabizi.",
 }
 
 

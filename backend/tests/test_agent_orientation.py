@@ -125,4 +125,4 @@ def test_agent_asks_the_missing_question(db, rules, conversation):
 
 def test_agent_instructions_describe_the_path():
     text = agent_instructions()
-    assert "evaluate_orientation" in text and "UNIQUEMENT la première" in text and "pré-orientation" in text
+    assert "evaluate_orientation" in text and "ONLY the first" in text and "pre-orientation" in text
