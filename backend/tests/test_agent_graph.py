@@ -144,6 +144,28 @@ def test_client_sends_tools_and_reads_tool_calls(monkeypatch):
     assert LLMClient("openai").chat([{"role": "user", "content": "?"}]).content == "ok" and "tools" not in sent
 
 
+def test_client_uses_per_call_temperature_and_keeps_default(monkeypatch):
+    sent = {}
+
+    def fake_post(url, headers, json, timeout):
+        sent.update(json)
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "ok"}}]},
+        )
+
+    monkeypatch.setattr(llm_module.httpx, "post", fake_post)
+    monkeypatch.setattr(llm_module.settings, "llm_temperature", 0.3)
+
+    LLMClient("openai").chat([{"role": "user", "content": "?"}], temperature=0.1)
+    assert sent["temperature"] == 0.1
+
+    sent.clear()
+    LLMClient("openai").chat([{"role": "user", "content": "?"}])
+    assert sent["temperature"] == 0.3
+
+
 def test_empty_answer_is_unavailable(monkeypatch):
     monkeypatch.setattr(llm_module.httpx, "post", lambda url, headers, json, timeout: httpx.Response(
         200, request=httpx.Request("POST", url), json={"choices": [{"message": {"content": None}}]}))

@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:7b-instruct"
     llm_temperature: float = 0.3
     llm_timeout_s: float = 120.0
+    rag_embedding_model: str = "intfloat/multilingual-e5-base"
+    rag_corpus: str = "iit"
+    rag_top_k: int = 20
+    rag_min_score: float = 0.65
+    rag_max_sources: int = 5
+    rag_prompt_max_tokens: int = 6000
+    rag_history_turns: int = 4
+    rag_llm_temperature: float = 0.1
 
     # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
     agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)

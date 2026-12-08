@@ -71,7 +71,12 @@ class LLMClient:
     def __init__(self, provider: str | None = None):
         self.provider = provider or settings.llm_provider
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> LLMResult:
+    def chat(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        temperature: float | None = None,
+    ) -> LLMResult:
         """`tools` : schémas OpenAI des outils proposés à l'agent (docs/agent.md) ; None = simple conversation."""
         start = time.perf_counter()
         if self.provider == "fake":
@@ -85,7 +90,8 @@ class LLMClient:
                 f"{settings.llm_base_url.rstrip('/')}/chat/completions",
                 headers={"Authorization": f"Bearer {settings.llm_api_key}"},
                 json={
-                    "model": settings.llm_model, "messages": messages, "temperature": settings.llm_temperature,
+                    "model": settings.llm_model, "messages": messages,
+                    "temperature": settings.llm_temperature if temperature is None else temperature,
                     **({"tools": tools} if tools else {}),
                 },
                 timeout=settings.llm_timeout_s,

@@ -26,17 +26,27 @@ from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
 from app.agent.security import PENDING_KEY, new_pending, resolve_pending
 from app.agent.tools import REGISTRY
-from app.api.deps import DbDep, OptionalUser, OptionalVisitor
+from app.api.deps import CurrentUser, DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
 from app.api.routes_rules import active_rules
-from app.api.schemas import ChatIn, ChatOut, ConversationOut, MessageOut
+from app.api.schemas import (
+    ChatIn,
+    ChatOut,
+    ConversationOut,
+    MessageOut,
+    RagAskIn,
+    RagAskOut,
+    RagSourceOut,
+)
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.db.models import Conversation, Message, MessageRole, Program, User, VisitorSession
+from app.db.models import Conversation, Message, MessageRole, Program, User, UserRole, VisitorSession
 from app.db.models_rules import RuleKind
 from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
 from app.llm.language import detect_language
+from app.services.rag_answer import RagAnswerService
+from app.services.semantic_search import SemanticSearchService, SemanticSearchUnavailable
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 log = logging.getLogger("smartcampus.chat")
@@ -93,6 +103,16 @@ def _get_conversation(db, identity: ChatIdentity, conversation_id: uuid.UUID) ->
     if conversation is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "Conversation introuvable", "CONVERSATION_NOT_FOUND")
     return conversation
+
+
+def _recent_history(db, conversation_id: uuid.UUID, limit: int) -> list[Message]:
+    messages = db.scalars(
+        select(Message)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at.desc())
+        .limit(limit)
+    ).all()
+    return sorted(messages, key=lambda message: (message.created_at, message.role != MessageRole.user))
 
 
 def official_context(db) -> str:
@@ -177,6 +197,62 @@ def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: 
         raise _llm_down(db, exc)
 
 
+def get_semantic_search(db: DbDep) -> SemanticSearchService:
+    return SemanticSearchService(db)
+
+
+@router.post(
+    "/ask",
+    response_model=RagAskOut,
+    summary="Répondre à une question à partir des documents officiels",
+    description=(
+        "Recherche uniquement les documents validés accessibles aux candidats, "
+        "puis génère une réponse sourcée. Sans passage au-dessus du seuil, aucun appel LLM n'est effectué."
+    ),
+)
+def ask_with_rag(
+    payload: RagAskIn,
+    db: DbDep,
+    user: CurrentUser,
+    llm: Annotated[LLMClient, Depends(get_llm)],
+    search: Annotated[SemanticSearchService, Depends(get_semantic_search)],
+):
+    if user.role != UserRole.candidate:
+        raise ApiError(status.HTTP_403_FORBIDDEN, "Cette route est réservée aux candidats.", "FORBIDDEN")
+    if user.id != payload.candidate_id:
+        raise ApiError(status.HTTP_403_FORBIDDEN, "Le candidat demandé ne correspond pas au compte connecté.",
+                       "FORBIDDEN")
+
+    history_messages = []
+    if payload.conversation_id:
+        identity = ChatIdentity(session=None, user=user)
+        conversation = _get_conversation(db, identity, payload.conversation_id)
+        history = _recent_history(db, conversation.id, settings.rag_history_turns * 2)
+        history_messages = [{"role": message.role.value, "content": message.content} for message in history]
+
+    try:
+        result = RagAnswerService(search, llm).answer(payload.question, history_messages)
+    except SemanticSearchUnavailable as exc:
+        log.error("Service de recherche sémantique indisponible (%s)", type(exc).__name__)
+        raise ApiError(status.HTTP_503_SERVICE_UNAVAILABLE, "Recherche documentaire indisponible.",
+                       "RAG_SEARCH_UNAVAILABLE") from exc
+    except LLMUnavailable as exc:
+        raise _llm_down(db, exc)
+
+    sources = [
+        RagSourceOut(
+            document_id=source.document_id,
+            titre=source.title,
+            version=source.version,
+            page=source.page,
+            chunk_id=source.chunk_id,
+            score=source.score,
+        )
+        for source in result.sources
+    ]
+    return RagAskOut(answer=result.answer, sources=sources, has_reliable_answer=result.has_reliable_answer)
+
+
 @router.post("/messages", response_model=ChatOut)
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
@@ -196,12 +272,7 @@ def send_message(
     if identity.session is not None:
         identity.session.preferred_language = language
 
-    history = db.scalars(
-        select(Message)
-        .where(Message.conversation_id == conversation.id)
-        .order_by(Message.created_at.desc())
-        .limit(settings.chat_history_window)
-    ).all()[::-1]
+    history = _recent_history(db, conversation.id, settings.chat_history_window)
 
     context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation, llm=llm)
     executor = REGISTRY.executor(context) if settings.agent_enabled else NoTools()

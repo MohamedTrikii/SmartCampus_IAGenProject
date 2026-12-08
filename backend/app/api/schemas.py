@@ -111,6 +111,27 @@ class ChatOut(BaseModel):
     language: str
 
 
+class RagAskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    conversation_id: uuid.UUID | None = None
+    candidate_id: uuid.UUID
+
+
+class RagSourceOut(BaseModel):
+    document_id: str
+    titre: str
+    version: str | None = None
+    page: int | None = None
+    chunk_id: str
+    score: float
+
+
+class RagAskOut(BaseModel):
+    answer: str
+    sources: list[RagSourceOut]
+    has_reliable_answer: bool
+
+
 class ConversationOut(ORM):
     id: uuid.UUID
     title: str | None
