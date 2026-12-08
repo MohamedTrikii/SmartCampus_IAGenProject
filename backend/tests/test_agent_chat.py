@@ -40,7 +40,7 @@ def test_agent_calls_a_tool_then_answers(client, session_id, db):
 
     messages, tools = llm.calls[0]
     assert "search_programs" in {t["function"]["name"] for t in tools}
-    assert "UTILISATION DES OUTILS" in messages[0]["content"]
+    assert "TOOL USAGE" in messages[0]["content"]
     assert '"IIT-PREPA"' in llm.calls[1][0][-1]["content"]  # résultat de l'outil renvoyé au LLM
     # seuls le message du candidat et la réponse finale sont enregistrés, avec la latence totale
     saved = db.scalars(select(Message).order_by(Message.created_at)).all()
@@ -61,7 +61,7 @@ def test_agent_disabled_is_the_sprint1_chat(client, session_id, monkeypatch):
     monkeypatch.setattr(settings, "agent_enabled", False)
     llm = use(ScriptedLLM(LLMResult("Bonjour", "qwen", 1)))
     assert send(client, session_id, "salut").json()["reply"] == "Bonjour"
-    assert llm.calls[0][1] is None and "UTILISATION DES OUTILS" not in llm.calls[0][0][0]["content"]
+    assert llm.calls[0][1] is None and "TOOL USAGE" not in llm.calls[0][0][0]["content"]
 
 
 def test_model_without_tool_support_falls_back(client, session_id):
