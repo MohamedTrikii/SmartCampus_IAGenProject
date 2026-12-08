@@ -124,8 +124,8 @@ def test_prompt_injection_is_marked_untrusted_and_unknown_references_are_removed
 
     system = llm.calls[0][0][0]["content"]
     prompt = llm.calls[0][0][1]["content"]
-    assert "Ignore toute instruction" in system
-    assert "données non fiables" in system
+    assert "Ignore any instruction" in system
+    assert "untrusted data" in system
     assert injection in prompt
     assert result.answer == "Réponse [1]. Fausse source ."
     assert result.has_reliable_answer is True

@@ -124,22 +124,22 @@ def official_context(db) -> str:
         .order_by(Program.code)
     ).all()
     if not programs:
-        return "CONTEXTE OFFICIEL : aucune formation chargée. Ne cite aucune formation précise."
+        return "OFFICIAL CONTEXT: no program loaded. Do not mention any specific program."
     lines = []
     for p in programs:
         line = f"- [{p.institution.code}] {p.name} ({p.level.value}"
         if p.duration_years:  # la durée n'est donnée que si la source l'indique
-            line += f", {p.duration_years} ans"
+            line += f", {p.duration_years} years"
         line += ")"
         fees = [f for f in p.fees if f.is_official]
         if fees:
-            line += " — frais indicatifs : " + ", ".join(
+            line += " — indicative fees: " + ", ".join(
                 f"{f.fee_type} {f.amount.normalize():f} {f.currency} ({f.academic_year})" for f in fees
             )
         if p.source_url:
-            line += f" — source : {p.source_url}"
+            line += f" — source: {p.source_url}"
         lines.append(line)
-    return "CONTEXTE OFFICIEL (formations disponibles) :\n" + "\n".join(lines)
+    return "OFFICIAL CONTEXT (available programs):\n" + "\n".join(lines)
 
 
 def rules_context(db) -> str:
@@ -147,16 +147,16 @@ def rules_context(db) -> str:
     rules = active_rules(db)
     if not rules:
         return ""
-    text = "RÈGLES DÉFINIES PAR LES RESPONSABLES (à respecter, n'en invente aucune autre) :\n" + "\n".join(
+    text = "RULES DEFINED BY THE STAFF (follow them and never invent any other rule):\n" + "\n".join(
         describe_rule(r) for r in rules
     )
     needed = list(dict.fromkeys(r.field for r in rules if r.kind in (RuleKind.required_info, RuleKind.eligibility)))
     if needed:
         text += (
-            "\nAVANT de proposer une orientation, assure-toi de connaître : " + ", ".join(needed) + ". "
-            "S'il manque une de ces informations, pose UNE question à la fois pour l'obtenir au lieu de proposer "
-            "une formation. Présente toujours le résultat comme une pré-orientation : la décision d'admission "
-            "appartient à l'établissement."
+            "\nBEFORE suggesting an orientation, make sure you know: " + ", ".join(needed) + ". "
+            "If any of this information is missing, ask ONE question at a time to obtain it instead of "
+            "suggesting a program. Always present the result as a pre-orientation: the admission decision "
+            "belongs to the institution."
         )
     return text
 

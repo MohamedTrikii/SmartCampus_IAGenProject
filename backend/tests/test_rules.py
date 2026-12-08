@@ -200,17 +200,17 @@ def test_discount_limited_to_a_fee_type_and_not_cumulative(client, admin, progra
 # --- le chatbot reçoit les règles ------------------------------------------------------------------
 def test_chat_prompt_contains_rules_and_missing_questions(client, admin, session_id, recording_llm):  # noqa: F811
     client.post(f"{API}/chat/messages", json={"message": "Bonjour"}, headers={"X-Session-Id": session_id})
-    assert "RÈGLES DÉFINIES" not in recording_llm.calls[-1][0]["content"]  # aucune règle : prompt inchangé
+    assert "RULES DEFINED" not in recording_llm.calls[-1][0]["content"]  # aucune règle : prompt inchangé
 
     create(client, PREPA_MATH, admin)
     create(client, FULL_PAYMENT, admin)
     create(client, ASK_AVERAGE, admin)
     client.post(f"{API}/chat/messages", json={"message": "nheb na9ra prepa"}, headers={"X-Session-Id": session_id})
     system = recording_llm.calls[-1][0]["content"]
-    assert "RÈGLES DÉFINIES PAR LES RESPONSABLES" in system
+    assert "RULES DEFINED BY THE STAFF" in system
     assert "bac_section in ['Mathématiques']" in system and "remise de 10 %" in system
-    assert "assure-toi de connaître : bac_average, bac_section" in system
-    assert "pré-orientation" in system
+    assert "make sure you know: bac_average, bac_section" in system
+    assert "pre-orientation" in system
 
 
 # --- moteur (sans base) -----------------------------------------------------------------------------
