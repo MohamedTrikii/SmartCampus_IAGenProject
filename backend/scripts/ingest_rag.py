@@ -15,13 +15,15 @@ from typing import Any, Sequence
 from sqlalchemy import delete, inspect, text
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.models import RagChunk
 from app.db.session import SessionLocal
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = REPOSITORY_ROOT / "data" / "processed" / "iit_documents_chunked.jsonl"
-DEFAULT_MODEL = "intfloat/multilingual-e5-base"
+DEFAULT_MODEL = settings.rag_embedding_model
+DEFAULT_CORPUS = settings.rag_corpus
 VECTOR_DIMENSION = 768
 
 
@@ -111,7 +113,7 @@ def _check_database(session: Session) -> None:
 def ingest(
     input_path: Path,
     model_name: str = DEFAULT_MODEL,
-    corpus: str = "iit",
+    corpus: str = DEFAULT_CORPUS,
     batch_size: int = 32,
     device: str = "cpu",
     dry_run: bool = False,
@@ -178,7 +180,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--corpus", default="iit")
+    parser.add_argument("--corpus", default=DEFAULT_CORPUS)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--device", default="cpu", help="Sentence Transformers device, e.g. cpu or cuda")
     parser.add_argument("--dry-run", action="store_true", help="validate input/database without embedding or writes")
