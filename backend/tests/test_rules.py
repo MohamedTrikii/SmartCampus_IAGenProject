@@ -209,7 +209,7 @@ def test_chat_prompt_contains_rules_and_missing_questions(client, admin, session
     system = recording_llm.calls[-1][0]["content"]
     assert "RULES DEFINED BY THE STAFF" in system
     assert "bac_section in ['Mathématiques']" in system and "remise de 10 %" in system
-    assert "assure-toi de connaître : bac_average, bac_section" in system
+    assert "make sure you know: bac_average, bac_section" in system
     assert "pre-orientation" in system
 
 
