@@ -44,7 +44,7 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE` |
 | 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
 | 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
-| 503 | `LLM_UNAVAILABLE` |
+| 503 | `LLM_UNAVAILABLE`, `RAG_SEARCH_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
 
@@ -105,6 +105,7 @@ Voir `docs/synchro-catalogue.md`.
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language"}` (`fr`, `ar`, `tn`, `arabizi`) · 503 `LLM_UNAVAILABLE` |
+| POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "candidate_id", "conversation_id"?}` → `{"answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
 | GET | `/chat/conversations` | 👤 | conversations visibles (voir règles ci-dessous), plus récentes d'abord |
 | GET | `/chat/conversations/{id}/messages` | 👤 | historique ordonné · 404 si la conversation n'est pas visible |
 
@@ -236,4 +237,3 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /interviews/{id}/decision` | Entretien et décision |
 | `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |
-| `GET /rag/search` | Recherche dans le corpus RAG (SA-53 / SA-55) |
