@@ -213,13 +213,14 @@ def get_semantic_search(db: DbDep) -> SemanticSearchService:
 def ask_with_rag(
     payload: RagAskIn,
     db: DbDep,
+    request: Request,
     user: CurrentUser,
     llm: Annotated[LLMClient, Depends(get_llm)],
     search: Annotated[SemanticSearchService, Depends(get_semantic_search)],
 ):
     if user.role != UserRole.candidate:
         raise ApiError(status.HTTP_403_FORBIDDEN, "Cette route est réservée aux candidats.", "FORBIDDEN")
-    if user.id != payload.candidate_id:
+    if payload.candidate_id is not None and user.id != payload.candidate_id:
         raise ApiError(status.HTTP_403_FORBIDDEN, "Le candidat demandé ne correspond pas au compte connecté.",
                        "FORBIDDEN")
 
@@ -229,6 +230,11 @@ def ask_with_rag(
         conversation = _get_conversation(db, identity, payload.conversation_id)
         history = _recent_history(db, conversation.id, settings.rag_history_turns * 2)
         history_messages = [{"role": message.role.value, "content": message.content} for message in history]
+    else:
+        session = new_visitor_session(db, request.headers.get("user-agent"), user.id)
+        conversation = Conversation(session_id=session.id, title=payload.question[:80])
+        db.add(conversation)
+        db.flush()
 
     try:
         result = RagAnswerService(search, llm).answer(payload.question, history_messages)
@@ -250,7 +256,18 @@ def ask_with_rag(
         )
         for source in result.sources
     ]
-    return RagAskOut(answer=result.answer, sources=sources, has_reliable_answer=result.has_reliable_answer)
+    # la question et la réponse rejoignent la conversation, comme pour /chat/messages
+    language = detect_language(payload.question)
+    conversation.detected_language = language
+    conversation.updated_at = datetime.now(timezone.utc)
+    db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.question,
+                   language=language))
+    db.flush()  # garantit l'ordre user < assistant
+    db.add(Message(conversation_id=conversation.id, role=MessageRole.assistant, content=result.answer,
+                   language=language, model=result.model, latency_ms=result.latency_ms))
+    db.commit()
+    return RagAskOut(conversation_id=conversation.id, answer=result.answer, sources=sources,
+                     has_reliable_answer=result.has_reliable_answer)
 
 
 @router.post("/messages", response_model=ChatOut)

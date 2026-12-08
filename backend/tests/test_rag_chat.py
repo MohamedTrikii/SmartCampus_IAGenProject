@@ -1,3 +1,5 @@
+import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -8,8 +10,8 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.llm.client import get_llm
 from app.main import app
-from app.services.rag_answer import NO_RELIABLE_ANSWER, PromptBuilder, RagAnswerService, SYSTEM_PROMPT
-from app.services.semantic_search import SearchPassage, SemanticSearchService
+from app.services.rag_answer import NO_RELIABLE_ANSWER, PromptBuilder, RagAnswerService, SYSTEM_PROMPT, _truncate
+from app.services.semantic_search import SearchPassage, SemanticSearchService, _is_expired
 
 
 def _passage(chunk_id, text, *, score=0.9, embedding=None, document_id="doc-1"):
@@ -165,7 +167,9 @@ def test_ask_api_returns_source_schema_and_uses_authenticated_candidate(client):
         app.dependency_overrides.pop(get_llm, None)
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert uuid.UUID(body.pop("conversation_id"))
+    assert body == {
         "answer": "[1] Réponse issue du document.",
         "sources": [{
             "document_id": "doc-1",
@@ -219,9 +223,85 @@ def test_ask_api_without_reliable_sources_returns_explicit_answer_without_llm(cl
         app.dependency_overrides.pop(get_llm, None)
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    body.pop("conversation_id")
+    assert body == {
         "answer": NO_RELIABLE_ANSWER,
         "sources": [],
         "has_reliable_answer": False,
     }
     assert llm.calls == []
+
+
+def test_truncate_keeps_original_text_and_punctuation():
+    text = "Conditions d'accès : moyenne, dossier et entretien."
+    assert _truncate(text, 4) == "Conditions d'accès"
+    assert _truncate(text, 100) == text
+    assert _truncate(text, 0) == ""
+
+
+@pytest.mark.parametrize(("value", "expired"), [
+    (None, False),
+    ("", False),
+    ("2030-01-01T00:00:00Z", False),
+    ("2030-01-01T00:00:00+00:00", False),
+    ("2030-01-01", False),
+    ("2020-01-01T00:00:00Z", True),
+    ("2020-01-01T01:00:00+01:00", True),
+    ("pas une date", True),
+])
+def test_expiry_accepts_iso_formats_and_excludes_unreadable_dates(value, expired):
+    assert _is_expired(value, datetime(2026, 12, 8, tzinfo=timezone.utc)) is expired
+
+
+def test_search_skips_expired_passages():
+    chunks = [
+        SimpleNamespace(chunk_id="old", document_id="doc-1", chunk_metadata={"expires_at": "2020-01-01Z"},
+                        content_text="Ancien calendrier.", embedding=[1.0, 0.0]),
+        SimpleNamespace(chunk_id="ok", document_id="doc-2", chunk_metadata={"expires_at": "2999-01-01T00:00:00Z"},
+                        content_text="Calendrier en vigueur.", embedding=[0.0, 1.0]),
+    ]
+    service = SemanticSearchService(db=None, embedder=FakeEmbedder())
+    service._fetch_candidates = lambda _vector: [(chunk, "Titre", 0.9) for chunk in chunks]
+
+    assert [item.chunk_id for item in service.search("calendrier", limit=5)] == ["ok"]
+
+
+def test_answer_without_any_valid_citation_is_not_reliable():
+    class Search:
+        def search(self, _question, *, limit):
+            return [_passage("chunk-1", "Admission sur dossier.")]
+
+    result = RagAnswerService(Search(), RecordingLLM(content="Réponse sans source [7].")).answer("Question")
+
+    assert result.answer == "Réponse sans source ."
+    assert result.has_reliable_answer is False
+
+
+def test_ask_api_without_candidate_id_saves_question_and_answer_in_conversation(client):
+    class Search:
+        def search(self, _question, *, limit):
+            return [_passage("chunk-1", "Admission sur dossier.")]
+
+    app.dependency_overrides[get_semantic_search] = lambda: Search()
+    app.dependency_overrides[get_llm] = lambda: RecordingLLM()
+    _candidate_id, token = _create_candidate(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        first = client.post("/api/v1/chat/ask", json={"question": "Comment candidater ?"}, headers=headers)
+        conversation_id = first.json()["conversation_id"]
+        second = client.post("/api/v1/chat/ask", json={"question": "Et ensuite ?", "conversation_id": conversation_id},
+                             headers=headers)
+    finally:
+        app.dependency_overrides.pop(get_semantic_search, None)
+        app.dependency_overrides.pop(get_llm, None)
+
+    assert first.status_code == 200 and second.status_code == 200
+    assert second.json()["conversation_id"] == conversation_id
+    messages = client.get(f"/api/v1/chat/conversations/{conversation_id}/messages", headers=headers).json()
+    assert [(m["role"], m["content"]) for m in messages] == [
+        ("user", "Comment candidater ?"),
+        ("assistant", "[1] Réponse issue du document."),
+        ("user", "Et ensuite ?"),
+        ("assistant", "[1] Réponse issue du document."),
+    ]

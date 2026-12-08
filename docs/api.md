@@ -105,7 +105,7 @@ Voir `docs/synchro-catalogue.md`.
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language"}` (`fr`, `ar`, `tn`, `arabizi`) · 503 `LLM_UNAVAILABLE` |
-| POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "candidate_id", "conversation_id"?}` → `{"answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
+| POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "conversation_id"?, "candidate_id"?}` → `{"conversation_id","answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés ; question et réponse enregistrées dans la conversation ; `has_reliable_answer` faux si aucun passage n'est cité · 403 si `candidate_id` ≠ compte connecté · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
 | GET | `/chat/conversations` | 👤 | conversations visibles (voir règles ci-dessous), plus récentes d'abord |
 | GET | `/chat/conversations/{id}/messages` | 👤 | historique ordonné · 404 si la conversation n'est pas visible |
 
