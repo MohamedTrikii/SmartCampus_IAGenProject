@@ -61,7 +61,7 @@ def test_system_prompt_and_official_context(client, session_id, recording_llm):
                 headers={"X-Session-Id": session_id})
     system = recording_llm.calls[0][0]["content"]
     assert system.startswith(SYSTEM_PROMPT)
-    assert "Arabizi" in system and "CONTEXTE OFFICIEL" in system and "IIT-" not in system
+    assert "Arabizi" in system and "OFFICIAL CONTEXT" in system and "IIT-" not in system
     assert "Licence en informatique" in system
 
 
@@ -71,7 +71,7 @@ def test_official_context_shows_duration_only_if_known(db):
     prog.source_url = "https://iit.tn/licence-info/"
     db.commit()
     line = next(l for l in official_context(db).splitlines() if "Licence en informatique" in l)
-    assert " ans" not in line and "source : https://iit.tn/licence-info/" in line
+    assert " years" not in line and "source: https://iit.tn/licence-info/" in line
 
 
 def test_system_prompt_rules():
