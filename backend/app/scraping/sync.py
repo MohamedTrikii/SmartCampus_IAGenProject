@@ -8,24 +8,33 @@ Règles :
 - une formation n'est désactivée que si sa page répond 404/410 (jamais sur une simple erreur réseau) ;
 - toutes les pages collectées sont gardées dans `official_documents` (corpus du RAG au sprint 2).
 """
+import logging
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from decimal import Decimal
-
+from app.scraping.document_changes import detect_document_change
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
-
 from app.api.routes_catalog import apply_program
 from app.api.schemas import ProgramIn
-from app.db.models import CatalogSyncRun, Institution, OfficialDocument, Program
+from app.db.models import CatalogSyncRun, Institution, OfficialDocument, Program, RagChunk
 from app.scraping.extractor import ScrapedProgram, complete_with_llm, content_hash, extract_program, parse_page
-from app.scraping.fetcher import HttpGetter, SiteCrawler
+from app.scraping.fetcher import (
+    MAX_DOCUMENT_BYTES,
+    BytesGetter,
+    HttpGetter,
+    SiteCrawler,
+    make_bytes_getter,
+    robots_allow,
+)
 from app.scraping.sources import SiteSource
-
+from pathlib import Path
+from uuid import uuid4
 ChatFn = Callable[[list[dict]], str]
 COMPARED_FIELDS = ("name", "level", "duration_years", "language", "description", "career_outcomes", "source_url")
+PDF_CORPUS = "pdf"
 
 
 def _now() -> datetime:
@@ -99,6 +108,147 @@ def _store_document(db: Session, inst: Institution, url: str, html: str, status:
     doc.content_hash = digest
     doc.http_status = status
     doc.last_fetched_at = now
+
+
+class DocumentFetchError(ValueError):
+    """Le PDF n'a pas pu être récupéré. `status` = code HTTP (0 = réseau, None = contenu refusé) : SA-50 distingue
+    un retrait définitif (404/410) d'une erreur temporaire."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+def _check_pdf_change(
+    db: Session, url: str, pdf_content: bytes
+) -> tuple[str, str]:
+    existing_document = db.scalar(
+        select(OfficialDocument).where(OfficialDocument.source_url == url)
+    )
+    return detect_document_change(pdf_content, existing_document)
+
+
+def _fetch_and_check_pdf(db: Session, url: str, http_get: BytesGetter) -> tuple[str, str, bytes]:
+    if not robots_allow(url, http_get):
+        raise DocumentFetchError("robots.txt interdit la lecture de ce document.", 403)
+    status, pdf_content = http_get(url)
+    if status != 200:
+        raise DocumentFetchError(f"Le PDF n'est pas accessible (HTTP {status}).", status)
+    if len(pdf_content) > MAX_DOCUMENT_BYTES:
+        raise DocumentFetchError("Le PDF dépasse 10 Mio.")
+    if not pdf_content.startswith(b"%PDF-"):
+        raise DocumentFetchError("L'URL n'a pas renvoyé un PDF.")
+
+    state, digest = _check_pdf_change(db, url, pdf_content)
+    return state, digest, pdf_content
+
+
+def sync_pdf_document(
+    db: Session,
+    url: str,
+    title: str,
+    storage_dir: Path,
+    *,
+    http_get: BytesGetter | None = None,
+    index_pdf: Callable[[Session, OfficialDocument], None] | None = None,
+) -> tuple[str, int]:
+    """Synchronise un PDF et ses passages, en conservant la dernière version validée en cas d'échec."""
+    try:
+        state, digest, pdf_content = _fetch_and_check_pdf(
+            db, url, http_get or make_bytes_getter()
+        )
+    except DocumentFetchError as exc:
+        if exc.status not in (404, 410):
+            raise
+
+        try:
+            doc = db.scalar(
+                select(OfficialDocument)
+                .where(OfficialDocument.source_url == url)
+                .with_for_update()
+            )
+            if doc is None:
+                raise exc
+
+            doc.http_status = exc.status
+            db.execute(
+                delete(RagChunk).where(
+                    RagChunk.corpus == PDF_CORPUS,
+                    RagChunk.document_id == str(doc.id),
+                )
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        return "removed", doc.id
+
+    doc = db.scalar(
+        select(OfficialDocument).where(OfficialDocument.source_url == url)
+    )
+    now = _now()
+    new_path = None
+    previous_path = Path(doc.file_path) if doc is not None and doc.file_path else None
+
+    try:
+        if doc is None:
+            doc = OfficialDocument(
+                source_url=url,
+                title=title,
+                doc_type="brochure",
+                created_at=now,
+            )
+            db.add(doc)
+
+        if state != "unchanged":
+            storage_dir.mkdir(parents=True, exist_ok=True)
+            new_path = storage_dir / f"{uuid4().hex}.pdf"
+            new_path.write_bytes(pdf_content)
+            doc.file_path = str(new_path)
+            doc.content_hash = digest
+            doc.last_changed_at = now
+
+        doc.last_fetched_at = now
+        doc.http_status = 200
+        db.flush()
+        document_id = doc.id
+
+        if index_pdf is not None:
+            has_passages = db.scalar(
+                select(RagChunk.chunk_id)
+                .where(
+                    RagChunk.corpus == PDF_CORPUS,
+                    RagChunk.document_id == str(document_id),
+                )
+                .limit(1)
+            ) is not None
+            if state != "unchanged" or not has_passages:
+                index_pdf(db, doc)
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        if new_path is not None:
+            new_path.unlink(missing_ok=True)
+        raise
+
+    if previous_path is not None and new_path is not None:
+        try:
+            storage_root = storage_dir.resolve()
+            old_file = previous_path.resolve()
+            current_file = new_path.resolve()
+            if old_file.parent == storage_root and old_file != current_file:
+                old_file.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).warning(
+                "Impossible de retirer l'ancienne version du PDF : %s",
+                previous_path,
+                exc_info=True,
+            )
+
+    return state, document_id
+
 
 
 def sync_site(

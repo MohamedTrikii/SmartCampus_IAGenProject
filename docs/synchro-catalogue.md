@@ -47,6 +47,10 @@ flowchart LR
    Un site injoignable n'empêche pas la synchronisation des autres.
 5. **Respect des sites.** Le robot respecte `robots.txt`, s'identifie (`SmartCampusAI-bot`), envoie au plus une
    requête par seconde, ne télécharge ni PDF ni images, et visite au plus 150 pages par site.
+   Les PDF officiels (règlements, calendriers) passent par `sync_pdf_document` (SA-48) : même User-Agent,
+   `robots.txt` vérifié avant le téléchargement, 10 Mio maximum, empreinte SHA-256 pour savoir si le fichier a
+   changé (`new`, `changed`, `unchanged`). Son appel par le planificateur et l'indexation dans `rag_chunks`
+   arrivent avec SA-49 / SA-50 (une fois le service d'embeddings de SA-53 disponible).
 6. **Frais.** Ils sont enregistrés tels qu'affichés, par exemple « 667DT/9 mois » devient le type
    `scolarite_9_mois`, 667 TND. L'année universitaire est celle de la synchronisation. Les sites précisent que ces
    montants sont **indicatifs** : l'assistant doit toujours le dire et renvoyer vers l'établissement.

@@ -1,21 +1,54 @@
-# SmartCampus AI — Plateforme agentique d'orientation universitaire
+<h1 align="center">🎓 SmartCampus AI</h1>
+<p align="center"><b>Plateforme agentique d'orientation universitaire — en français, dialecte tunisien et Arabizi</b></p>
 
-Projet N°3 — IA générative — IIT Sfax 2026-2027 — Team 03
-Dépôt : https://github.com/MohamedTrikii/SmartCampus_IAGenProject
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/FastAPI-SQLAlchemy%202%20·%20Alembic-009688?logo=fastapi&logoColor=white" alt="FastAPI"/>
+  <img src="https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white" alt="Next.js"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/LLM-Ollama%20·%20open--source-000000?logo=ollama&logoColor=white" alt="Ollama"/>
+  <img src="https://img.shields.io/badge/Docker%20Compose-5%20services-2496ED?logo=docker&logoColor=white" alt="Docker"/>
+  <a href="https://github.com/MohamedTrikii/SmartCampus_IAGenProject/actions/workflows/ci.yml"><img src="https://github.com/MohamedTrikii/SmartCampus_IAGenProject/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"/></a>
+</p>
+
+<p align="center">Projet N°3 — IA générative — IIT Sfax 2026-2027 — Team 03</p>
 
 Chatbot agentique qui oriente les futurs étudiants (Licence, Prépa, Ingénierie IIT, formations ISB, ISA,
 2I2S, NAU) en français, dialecte tunisien et Arabizi, par texte ou audio, jusqu'à la préinscription,
 le QCM, le rendez-vous d'entretien et le suivi. L'IA conseille ; **les décisions officielles restent humaines**.
 
-Sprint 1 « Socle Technique » (9 → 22 nov. 2026) : architecture, base relationnelle, catalogue synchronisé
-automatiquement depuis les sites officiels, sessions anonymes, authentification et rôles, intégration et
-évaluation du LLM.
+## ✨ Points clés
+
+- 💬 **Conversation sans compte** — session visiteur anonyme avec mémoire multi-tours, rattachée au compte à l'inscription (historique multi-appareils).
+- 🌍 **Trois façons d'écrire** — français, dialecte tunisien et Arabizi, avec détection de la langue.
+- 🔄 **Catalogue toujours à jour** — formations, frais et conditions synchronisés automatiquement depuis les sites officiels (iit.tn, isb.tn, isa.tn, 2i2s.tn, nau.tn) ; aucune donnée officielle inventée.
+- 🤖 **LLM open-source local** — servi par Ollama (API compatible OpenAI), choisi grâce à un banc d'évaluation de 66 questions FR / tunisien / Arabizi.
+- 🔐 **Comptes et rôles** — JWT + bcrypt, 6 rôles, droits par établissement.
+- 📋 **Parcours candidat** — dossier piloté par une machine à états (préinscription → QCM → entretien → suivi).
+- ✅ **Qualité** — tests `pytest` sans Docker ni internet (LLM et sites simulés), migrations testées en upgrade / downgrade, CI GitHub Actions.
+
+```mermaid
+flowchart LR
+    U[Futur étudiant] --> WEB[Next.js 14<br/>chat · espace candidat]
+    WEB --> API[FastAPI /api/v1<br/>auth · sessions · chat · catalogue]
+    API --> LLM[Ollama<br/>LLM open-source]
+    API --> PG[(PostgreSQL 16<br/>+ pgvector)]
+    SCH[Scheduler] -- synchro --> SITES[Sites officiels<br/>IIT · ISB · ISA · 2I2S · NAU]
+    SCH --> PG
+```
+
+Architecture détaillée : [docs/architecture.md](docs/architecture.md) · Contrat d'API : [docs/api.md](docs/api.md) · Choix du LLM : [docs/choix-llm.md](docs/choix-llm.md)
+
+**Feuille de route** — Sprint 1 « Socle Technique » (9 → 22 nov. 2026) : architecture, base relationnelle, catalogue
+synchronisé, sessions anonymes, authentification et rôles, intégration et évaluation du LLM. Sprints suivants :
+orchestrateur multi-agents (LangGraph), RAG sur le corpus officiel, voix (Whisper), QCM, rendez-vous et tableaux de bord.
 
 ## Arborescence
 
 ```
 smartcampus-ai/
 ├── demarrer.bat / .ps1    # lancement en un clic (Windows)
+├── arreter.bat / .ps1     # arrêt en un clic (Windows)
 ├── docker-compose.yml     # db (PostgreSQL 16 + pgvector), ollama, backend, scheduler, frontend
 ├── docker-compose.gpu.yml # option GPU NVIDIA pour Ollama
 ├── .env.example           # variables d'environnement commentées (copier en .env)
@@ -53,6 +86,9 @@ puis ouvre http://localhost:3000.
 | `demarrer.bat -Gpu` | GPU NVIDIA pour Ollama (`docker-compose.gpu.yml`) |
 | `demarrer.bat -Synchro` | relance la synchronisation du catalogue depuis les sites officiels |
 | `demarrer.bat -Arreter` | arrête les services (données conservées) |
+| **`arreter.bat`** | arrête tous les services (données conservées) — même effet que `demarrer.bat -Arreter` |
+| `arreter.bat -Supprimer` | arrête et supprime les conteneurs pour libérer la mémoire (données conservées) |
+| `arreter.bat -Docker` | arrête aussi Docker Desktop (libère toute la mémoire du PC) |
 
 Compte admin de démo pour Swagger (http://localhost:8000/docs) : `ADMIN_EMAIL` / `ADMIN_PASSWORD` de `.env`.
 
@@ -86,7 +122,16 @@ Tests backend : `cd backend && pytest` (SQLite en mémoire, LLM et sites simulé
 - Branches : `main` (stable, protégée) ← `develop` (intégration) ← `feature/SA-xx-description`
 - Une branche par ticket Project Supervision ; Pull Request vers `develop`, relue par au moins 1 membre
 - Commits : `SA-xx: description` (relie le commit au ticket)
-- `develop` → `main` en fin de sprint, après la revue
+- `develop` → `main` en fin de sprint, après la revue : `main` = un commit par sprint, tag `v0.N.0-sprintN` + Release
+
+## Scrum
+
+| | |
+|---|---|
+| 📋 Tableau (backlog, sprint courant, kanban, roadmap) | [Project « SmartCampus AI — Scrum »](https://github.com/users/MohamedTrikii/projects/7) |
+| 🏁 Sprints | [Milestones](https://github.com/MohamedTrikii/SmartCampus_IAGenProject/milestones) · [Releases](https://github.com/MohamedTrikii/SmartCampus_IAGenProject/releases) |
+| 📐 Cérémonies, Definition of Ready / Done, livraison | [docs/scrum.md](docs/scrum.md) |
+| 📦 Incréments livrés | `git log --oneline main` |
 
 ## Definition of Done
 

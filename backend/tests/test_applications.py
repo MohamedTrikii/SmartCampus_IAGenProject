@@ -1,0 +1,213 @@
+from sqlalchemy import select
+
+from app.api.routes_applications import ApplicationSubmit, submit_application
+from app.db.models import Program
+from app.db.models_workflow import Application, ApplicationStatus
+from app.services.applications import create_application
+from conftest import login, register
+
+
+def test_create_application_draft(db, application):
+    candidate_id = application.candidate_id
+    program_id = application.program_id
+    assert program_id is not None
+
+    draft = create_application(
+        db,
+        candidate_id=candidate_id,
+        program_id=program_id,
+    )
+
+    assert draft.id is not None
+    assert draft.id != application.id
+    assert draft.reference.startswith("PRE-")
+    assert draft.reference != application.reference
+
+    draft_id = draft.id
+    db.expire_all()
+    saved = db.get(Application, draft_id)
+
+    assert saved is not None
+    assert saved.candidate_id == candidate_id
+    assert saved.program_id == program_id
+    assert saved.status == ApplicationStatus.brouillon
+
+
+def test_submit_application_draft(db, application, candidate):
+    assert application.program_id is not None
+    draft_id = application.id
+    draft_reference = application.reference
+
+    result = submit_application(
+        reference=draft_reference,
+        payload=ApplicationSubmit(
+            consent=True,
+            consent_text_version="test-v1",
+        ),
+        db=db,
+        candidate=candidate,
+    )
+
+    assert result.id == draft_id
+    assert result.reference == draft_reference
+    assert result.status == ApplicationStatus.soumise
+    assert application.submitted_at is not None
+
+
+def test_candidate_submits_application_via_api(client, db):
+    program_id = db.scalar(
+        select(Program.id).where(Program.code == "IIT-LIC-INFO")
+    )
+    assert program_id is not None
+    db.rollback()
+
+    email = "sa74-api@test.tn"
+    password = "motdepasse1"
+    register(client, email, password)
+    headers = login(client, email, password)
+
+    created = client.post("/api/v1/applications", json={}, headers=headers)
+    assert created.status_code == 201, created.text
+    draft = created.json()
+    assert draft["status"] == "brouillon"
+    assert draft["program_id"] is None
+    assert draft["reference"].startswith("PRE-")
+
+    submitted = client.post(
+        f"/api/v1/applications/{draft['reference']}/submit",
+        json={
+            "program_code": "iit-lic-info",  # code du catalogue public, casse indifférente
+            "consent": True,
+            "consent_text_version": "test-v1",
+        },
+        headers=headers,
+    )
+    assert submitted.status_code == 200, submitted.text
+    result = submitted.json()
+    assert result["id"] == draft["id"]
+    assert result["reference"] == draft["reference"]
+    assert result["program_id"] == program_id
+    assert result["program_code"] == "IIT-LIC-INFO"
+    assert result["status"] == "soumise"
+
+
+def test_candidate_cannot_submit_another_candidates_application(client, db):
+    owner_email = "sa74-owner@test.tn"
+    other_email = "sa74-other@test.tn"
+    password = "motdepasse1"
+
+    register(client, owner_email, password)
+    register(client, other_email, password)
+    owner_headers = login(client, owner_email, password)
+    other_headers = login(client, other_email, password)
+
+    created = client.post("/api/v1/applications", json={}, headers=owner_headers)
+    assert created.status_code == 201, created.text
+    draft = created.json()
+
+    attempted = client.post(
+        f"/api/v1/applications/{draft['reference']}/submit",
+        json={
+            "consent": True,
+            "consent_text_version": "test-v1",
+        },
+        headers=other_headers,
+    )
+
+    assert attempted.status_code == 404, attempted.text
+    assert attempted.json()["code"] == "APPLICATION_NOT_FOUND"
+
+    saved_status = db.scalar(
+        select(Application.status).where(Application.reference == draft["reference"])
+    )
+    assert saved_status == ApplicationStatus.brouillon
+
+
+def _candidate_with_draft(client, email):
+    register(client, email)
+    headers = login(client, email, "motdepasse1")
+    created = client.post("/api/v1/applications", json={}, headers=headers)
+    assert created.status_code == 201, created.text
+    return headers, created.json()
+
+
+def test_candidate_lists_and_reads_own_applications(client):
+    headers, draft = _candidate_with_draft(client, "sa74-list@test.tn")
+    other_headers, _ = _candidate_with_draft(client, "sa74-list-other@test.tn")
+
+    listed = client.get("/api/v1/applications", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert [a["reference"] for a in listed.json()] == [draft["reference"]]
+
+    read = client.get(f"/api/v1/applications/{draft['reference']}", headers=headers)
+    assert read.status_code == 200 and read.json()["status"] == "brouillon"
+
+    hidden = client.get(f"/api/v1/applications/{draft['reference']}", headers=other_headers)
+    assert hidden.status_code == 404
+    assert hidden.json()["code"] == "APPLICATION_NOT_FOUND"
+
+
+def test_submission_without_program_is_rejected(client):
+    headers, draft = _candidate_with_draft(client, "sa74-noprog@test.tn")
+
+    attempted = client.post(
+        f"/api/v1/applications/{draft['reference']}/submit",
+        json={"consent": True, "consent_text_version": "test-v1"},
+        headers=headers,
+    )
+
+    assert attempted.status_code == 409, attempted.text
+    assert attempted.json()["code"] == "APPLICATION_SUBMISSION_REJECTED"
+    still = client.get(f"/api/v1/applications/{draft['reference']}", headers=headers)
+    assert still.json()["status"] == "brouillon"
+
+
+def test_submission_requires_explicit_consent(client):
+    headers, draft = _candidate_with_draft(client, "sa74-consent@test.tn")
+
+    attempted = client.post(
+        f"/api/v1/applications/{draft['reference']}/submit",
+        json={"consent": False, "consent_text_version": "test-v1"},
+        headers=headers,
+    )
+
+    assert attempted.status_code == 422, attempted.text
+
+
+def test_program_cannot_change_after_submission(client, db):
+    program_ids = db.scalars(select(Program.id).order_by(Program.id).limit(2)).all()
+    db.rollback()
+    headers, draft = _candidate_with_draft(client, "sa74-lock@test.tn")
+    url = f"/api/v1/applications/{draft['reference']}/submit"
+    body = {"consent": True, "consent_text_version": "test-v1"}
+
+    first = client.post(url, json={**body, "program_id": program_ids[0]}, headers=headers)
+    assert first.status_code == 200, first.text
+
+    again = client.post(url, json={**body, "program_id": program_ids[1]}, headers=headers)
+    assert again.status_code == 409, again.text
+    assert again.json()["code"] == "APPLICATION_PROGRAM_LOCKED"
+
+
+def test_visitor_and_staff_cannot_create_application(client):
+    assert client.post("/api/v1/applications", json={}).status_code == 401
+    from conftest import ADMIN
+
+    admin_headers = login(client, *ADMIN)
+    assert client.post("/api/v1/applications", json={}, headers=admin_headers).status_code == 403
+
+
+def test_program_choice_by_code_is_validated(client):
+    headers, _ = _candidate_with_draft(client, "sa74-code@test.tn")
+
+    unknown = client.post("/api/v1/applications", json={"program_code": "IIT-INCONNU"}, headers=headers)
+    assert unknown.status_code == 404
+    assert unknown.json()["code"] == "PROGRAM_NOT_FOUND"
+
+    both = client.post("/api/v1/applications", json={"program_code": "IIT-LIC-INFO", "program_id": 1},
+                       headers=headers)
+    assert both.status_code == 422
+
+    created = client.post("/api/v1/applications", json={"program_code": "IIT-ING-GI"}, headers=headers)
+    assert created.status_code == 201, created.text
+    assert created.json()["program_code"] == "IIT-ING-GI"

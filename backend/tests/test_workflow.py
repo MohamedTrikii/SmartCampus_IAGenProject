@@ -9,6 +9,9 @@ from app.db.models_workflow import (
     Appointment,
     AppointmentStatus as R,
     Attachment,
+    EquivalenceCourse,
+    EquivalenceReport,
+    EquivalenceReportStatus as ER,
     EquivalenceRequest,
     EquivalenceStatus as E,
     StatusHistory,
@@ -16,6 +19,7 @@ from app.db.models_workflow import (
 from app.domain.workflow import (
     AGENT_IA,
     APPLICATION_TRANSITIONS,
+    EQUIVALENCE_REPORT_TRANSITIONS,
     EQUIVALENCE_TRANSITIONS,
     CANDIDAT,
     RESP_ENTRETIEN,
@@ -78,10 +82,27 @@ def test_equivalence_flow(db, application):
     )
     db.add(req)
     db.flush()
+    attachment = Attachment(
+        equivalence_request_id=req.id, doc_type="releve_notes", original_name="releve.pdf", storage_path="releve.pdf"
+    )
+    db.add(attachment)
+    db.add(EquivalenceCourse(equivalence_request_id=req.id, name="Mathématiques"))
+    db.flush()
     for status, actor in [(E.soumise, CANDIDAT), (E.en_traitement, RESPONSABLE), (E.complement_demande, RESPONSABLE),
                           (E.soumise, CANDIDAT), (E.en_traitement, RESPONSABLE), (E.acceptee, RESPONSABLE)]:
         change_status(db, req, status, actor)
     assert req.decided_at is not None
+
+
+def test_equivalence_submission_requires_transcript_and_course(db, equivalence):
+    with pytest.raises(TransitionError, match="relevé de notes"):
+        change_status(db, equivalence, E.soumise, CANDIDAT)
+
+
+def test_equivalence_refusal_requires_comment(db, equivalence):
+    equivalence.status = E.en_traitement
+    with pytest.raises(TransitionError, match="commentaire"):
+        change_status(db, equivalence, E.refusee, RESPONSABLE)
 
 
 def test_appointment_reschedule_limit(db, application):
@@ -153,3 +174,41 @@ def test_attachment_cannot_have_two_owners(db, application, equivalence):
 def test_attachment_with_one_owner_is_accepted(db, application):
     db.add(Attachment(doc_type="diplome", original_name="d.pdf", storage_path="/x", application_id=application.id))
     db.flush()
+
+
+def test_equivalence_report_decision_reserved_to_humans(db, equivalence, application):
+    report = EquivalenceReport(
+        equivalence_request_id=equivalence.id,
+        target_program_id=application.program_id,
+        indicative_rate=75,
+        course_matches=[],
+        missing_courses=[],
+        summary="Pré-analyse indicative",
+    )
+    db.add(report)
+    db.flush()
+
+    for actor in (AGENT_IA, SYSTEME, CANDIDAT):
+        with pytest.raises(TransitionError):
+            change_status(db, report, ER.valide, actor)
+        with pytest.raises(TransitionError):
+            change_status(db, report, ER.refuse, actor, comment="refus")
+
+    for targets in EQUIVALENCE_REPORT_TRANSITIONS.values():
+        for status in (ER.valide, ER.refuse):
+            assert not targets.get(status, set()) & {AGENT_IA, SYSTEME, CANDIDAT}
+
+    with pytest.raises(TransitionError, match="commentaire"):
+        change_status(db, report, ER.refuse, RESPONSABLE)
+
+    history = change_status(
+        db, report, ER.valide, RESPONSABLE, user_id=equivalence.candidate_id, comment="Équivalence validée"
+    )
+    db.commit()
+    assert report.status == ER.valide
+    assert report.reviewed_at is not None
+    assert report.decision_comment == "Équivalence validée"
+    assert history.entity_type == "equivalence_report"
+
+    with pytest.raises(TransitionError, match="interdite"):
+        change_status(db, report, ER.refuse, RESPONSABLE, comment="changement")

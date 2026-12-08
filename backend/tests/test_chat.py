@@ -17,9 +17,9 @@ class RecordingLLM(LLMClient):
         super().__init__("fake")
         self.calls: list[list[dict]] = []
 
-    def chat(self, messages):
+    def chat(self, messages, tools=None):
         self.calls.append(messages)
-        return super().chat(messages)
+        return super().chat(messages, tools)
 
 
 @pytest.fixture()
@@ -61,7 +61,7 @@ def test_system_prompt_and_official_context(client, session_id, recording_llm):
                 headers={"X-Session-Id": session_id})
     system = recording_llm.calls[0][0]["content"]
     assert system.startswith(SYSTEM_PROMPT)
-    assert "Arabizi" in system and "CONTEXTE OFFICIEL" in system and "IIT-" not in system
+    assert "Arabizi" in system and "OFFICIAL CONTEXT" in system and "IIT-" not in system
     assert "Licence en informatique" in system
 
 
@@ -71,11 +71,11 @@ def test_official_context_shows_duration_only_if_known(db):
     prog.source_url = "https://iit.tn/licence-info/"
     db.commit()
     line = next(l for l in official_context(db).splitlines() if "Licence en informatique" in l)
-    assert " ans" not in line and "source : https://iit.tn/licence-info/" in line
+    assert " years" not in line and "source: https://iit.tn/licence-info/" in line
 
 
 def test_system_prompt_rules():
-    for rule in ("5 phrases", "une seule question", "N'invente jamais", "indicatifs", "aucune décision officielle"):
+    for rule in ("5 sentences", "one question at a time", "Never invent", "indicative", "official decision"):
         assert rule in SYSTEM_PROMPT
 
 
@@ -104,7 +104,7 @@ def test_sessions_are_isolated(client, session_id):
 
 def test_llm_unavailable_returns_503_and_saves_nothing(client, session_id, db):
     class DownLLM(LLMClient):
-        def chat(self, messages):
+        def chat(self, messages, tools=None):
             raise LLMUnavailable("ConnectError")
 
     app.dependency_overrides[get_llm] = lambda: DownLLM("openai")
