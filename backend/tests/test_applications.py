@@ -211,3 +211,76 @@ def test_program_choice_by_code_is_validated(client):
     created = client.post("/api/v1/applications", json={"program_code": "IIT-ING-GI"}, headers=headers)
     assert created.status_code == 201, created.text
     assert created.json()["program_code"] == "IIT-ING-GI"
+
+
+def test_staff_lists_filters_and_updates_application_status_via_workflow(client):
+    from conftest import ADMIN, user_with_role
+
+    headers, draft = _candidate_with_draft(client, "sa97-staff@test.tn")
+    ref = draft["reference"]
+    submitted = client.post(
+        f"/api/v1/applications/{ref}/submit",
+        json={"program_code": "IIT-ING-GI", "consent": True, "consent_text_version": "v1"},
+        headers=headers,
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    other_headers, other_draft = _candidate_with_draft(client, "sa97-other@test.tn")
+    assert client.get(f"/api/v1/applications/{ref}", headers=other_headers).status_code == 404
+    assert other_draft["reference"] != ref
+
+    iit_mgr = user_with_role(client, "sa97-iit@test.tn", "academic_iit")
+    isb_mgr = user_with_role(client, "sa97-isb@test.tn", "academic_isb")
+    direction = user_with_role(client, "sa97-dir@test.tn", "direction")
+    admin = login(client, *ADMIN)
+
+    # Périmètre : ISB ne voit pas les dossiers IIT
+    assert [a["reference"] for a in client.get("/api/v1/applications", headers=isb_mgr).json()] == []
+    assert client.get(f"/api/v1/applications/{ref}", headers=isb_mgr).status_code == 403
+
+    # Filtres statut + formation
+    listed = client.get(
+        "/api/v1/applications",
+        params={"status": "soumise", "program_code": "IIT-ING-GI"},
+        headers=iit_mgr,
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["reference"] == ref
+    assert listed.json()[0]["candidate_email"] == "sa97-staff@test.tn"
+
+    # Direction : lecture seule (403 sur décision)
+    assert client.get("/api/v1/applications", headers=direction).status_code == 200
+    assert client.post(
+        f"/api/v1/applications/{ref}/status",
+        json={"status": "en_traitement"},
+        headers=direction,
+    ).status_code == 403
+
+    # Transition invalide (saut soumise -> acceptee) refusée par workflow.change_status
+    assert client.post(
+        f"/api/v1/applications/{ref}/status",
+        json={"status": "acceptee"},
+        headers=admin,
+    ).status_code == 409
+
+    # Transitions valides par responsable académique IIT
+    in_review = client.post(
+        f"/api/v1/applications/{ref}/status",
+        json={"status": "en_traitement", "comment": "Dossier pris en charge"},
+        headers=iit_mgr,
+    )
+    assert in_review.status_code == 200
+    assert in_review.json()["status"] == "en_traitement"
+    assert in_review.json()["reviewer_comment"] == "Dossier pris en charge"
+
+    to_qcm = client.post(
+        f"/api/v1/applications/{ref}/status",
+        json={"status": "en_attente_qcm", "comment": "Dossier conforme"},
+        headers=iit_mgr,
+    )
+    assert to_qcm.status_code == 200 and to_qcm.json()["status"] == "en_attente_qcm"
+
+    history = client.get(f"/api/v1/applications/{ref}/history", headers=iit_mgr)
+    assert history.status_code == 200
+    assert [h["new_status"] for h in history.json()] == ["soumise", "en_traitement", "en_attente_qcm"]
