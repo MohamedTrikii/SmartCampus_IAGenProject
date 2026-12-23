@@ -30,6 +30,7 @@ npm-debug.log*
 
 # --- Évaluation LLM ---
 llm-eval/results/
+llm-eval/.cache/
 
 # --- Éditeurs / OS ---
 .idea/
