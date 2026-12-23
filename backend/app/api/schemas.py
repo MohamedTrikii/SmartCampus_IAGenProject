@@ -111,6 +111,29 @@ class ChatOut(BaseModel):
     language: str
 
 
+class RagAskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    conversation_id: uuid.UUID | None = None
+    # facultatif : le candidat est identifié par son token ; s'il est fourni, il doit lui correspondre
+    candidate_id: uuid.UUID | None = None
+
+
+class RagSourceOut(BaseModel):
+    document_id: str
+    titre: str
+    version: str | None = None
+    page: int | None = None
+    chunk_id: str
+    score: float
+
+
+class RagAskOut(BaseModel):
+    conversation_id: uuid.UUID
+    answer: str
+    sources: list[RagSourceOut]
+    has_reliable_answer: bool
+
+
 class ConversationOut(ORM):
     id: uuid.UUID
     title: str | None
@@ -125,3 +148,10 @@ class MessageOut(ORM):
     content: str
     language: str | None
     created_at: datetime
+class OfficialDocumentOut(ORM):
+    id: int
+    title: str
+    doc_type: str
+    institution_id: int | None
+    source_url: str | None
+    is_validated: bool

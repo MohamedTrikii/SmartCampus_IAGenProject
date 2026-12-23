@@ -27,6 +27,9 @@ class FetchResult:
 
 # (url) -> (status, body). Implémentation réelle ci-dessous ; les tests fournissent un faux.
 HttpGetter = Callable[[str], tuple[int, str]]
+# (url) -> (status, contenu brut) : téléchargement des PDF officiels (SA-48). Status 0 = erreur réseau.
+BytesGetter = Callable[[str], tuple[int, bytes]]
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024  # 10 Mio, même limite que le dépôt manuel
 
 
 def make_http_getter(timeout: float = 20.0, delay_s: float = 1.0) -> HttpGetter:
@@ -45,6 +48,35 @@ def make_http_getter(timeout: float = 20.0, delay_s: float = 1.0) -> HttpGetter:
             return 0, f"{exc.__class__.__name__}: {exc}"
 
     return get
+
+
+def make_bytes_getter(timeout: float = 20.0, max_bytes: int = MAX_DOCUMENT_BYTES) -> BytesGetter:
+    """Même client poli que pour les pages (User-Agent du projet) ; la lecture s'arrête après `max_bytes` + 1
+    octets, pour que l'appelant détecte un fichier trop gros sans le charger en entier."""
+    client = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=True)
+
+    def get(url: str) -> tuple[int, bytes]:
+        try:
+            with client.stream("GET", url) as response:
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body.extend(chunk)
+                    if len(body) > max_bytes:
+                        break
+                return response.status_code, bytes(body)
+        except httpx.HTTPError as exc:
+            return 0, f"{exc.__class__.__name__}: {exc}".encode()
+
+    return get
+
+
+def robots_allow(url: str, http_get: BytesGetter) -> bool:
+    """robots.txt du site autorise-t-il notre robot à lire cette URL ? (absent ou illisible = autorisé)"""
+    parsed = urlparse(url)
+    status, body = http_get(f"{parsed.scheme}://{parsed.netloc}/robots.txt")
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(body.decode("utf-8", "replace").splitlines() if status == 200 else [])
+    return robots.can_fetch(USER_AGENT, url)
 
 
 def normalize(url: str) -> str:

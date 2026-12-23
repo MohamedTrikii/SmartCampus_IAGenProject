@@ -40,10 +40,11 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 400 | `SESSION_ID_MISSING`, `SESSION_ID_INVALID`, `UNKNOWN_INSTITUTION`, `UNKNOWN_SITE`, `BAD_REQUEST` |
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
-| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND` |
-| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED` |
-| 422 | `VALIDATION_ERROR` |
-| 503 | `LLM_UNAVAILABLE` |
+| 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND`, `REPORT_NOT_FOUND`, `INTERVIEW_SESSION_NOT_FOUND`, `APPLICATION_NOT_FOUND` |
+| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE` |
+| 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
+| 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
+| 503 | `LLM_UNAVAILABLE`, `RAG_SEARCH_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
 
@@ -66,6 +67,15 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | GET | `/auth/me` | 🔒 tous rôles | → `UserOut {"id","email","full_name","role","created_at"}` |
 | PATCH | `/users/{id}/role` | 🔒 `admin` | `{"role"}` → `UserOut` · 403 pour les autres rôles · 404 si inconnu |
 
+### Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82)
+Navigation du navigateur (pas d'appel fetch, sauf la liste). Détails : [`connexion-sociale.md`](connexion-sociale.md).
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/auth/oauth/providers` | 🌐 | fournisseurs configurés → `[{"name","label"}]` (vide si aucun) |
+| GET | `/auth/oauth/{provider}/start?session_id=…` | 🌐 | `302` vers le fournisseur (+ cookie de nonce) · 404 `PROVIDER_NOT_CONFIGURED` |
+| GET | `/auth/oauth/{provider}/callback?code&state` | 🌐 (appelé par le fournisseur) | `302` vers `{FRONTEND_URL}/connexion/oauth#token=<JWT>` ou `#error=<CODE>` ; crée le compte candidat ou retrouve le compte lié, rattache la session visiteur |
+
 ### Catalogue (SA-19)
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
@@ -74,6 +84,10 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | GET | `/programs/{code}` | 🌐 | détail : conditions d'accès, frais (`is_official`), débouchés, `source_url`, `data_source`, `last_synced_at` · 404 |
 | POST | `/programs` | 🔒 `admin`, `academic_iit`*, `academic_isb`* | création (saisie **manuelle**, verrouillée : `data_source=manual`) · 409 si code déjà utilisé |
 | PUT | `/programs/{code}` | 🔒 idem* | mise à jour (les frais et conditions sont remplacés) · passe la formation en `manual` |
+| GET | `/programs/{code}/courses` | 🌐 | matières officielles du programme (contenus, compétences, crédits, volume horaire) · 404 |
+| PUT | `/programs/{code}/courses` | 🔒 idem* | remplace le programme officiel des matières de la formation |
+| POST | `/programs/{code}/courses` | 🔒 idem* | ajoute une matière officielle au programme · `201` |
+| DELETE | `/programs/{code}/courses/{id}` | 🔒 idem* | supprime une matière du programme · `204` |
 
 \* un responsable IIT ne gère que les formations IIT, un responsable ISB que l'ISB (403 `OUT_OF_SCOPE` sinon) ;
 les formations ISA, 2I2S et NAU ne sont modifiables que par `admin`.
@@ -91,6 +105,7 @@ Voir `docs/synchro-catalogue.md`.
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language"}` (`fr`, `ar`, `tn`, `arabizi`) · 503 `LLM_UNAVAILABLE` |
+| POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "conversation_id"?, "candidate_id"?}` → `{"conversation_id","answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés ; question et réponse enregistrées dans la conversation ; `has_reliable_answer` faux si aucun passage n'est cité · 403 si `candidate_id` ≠ compte connecté · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
 | GET | `/chat/conversations` | 👤 | conversations visibles (voir règles ci-dessous), plus récentes d'abord |
 | GET | `/chat/conversations/{id}/messages` | 👤 | historique ordonné · 404 si la conversation n'est pas visible |
 
@@ -104,6 +119,110 @@ Règles de visibilité :
 - Une session déjà rattachée à un **autre** compte est refusée (403).
 - Rétention : les sessions anonymes expirées sont purgées chaque jour (voir `docs/architecture.md` §6).
 
+### Dossier de demande d'équivalence
+Les routes sont réservées au candidat connecté pour créer et modifier son propre dossier. Les rôles
+`admin`, `academic_iit` et `academic_isb` peuvent consulter et traiter les demandes dans leur périmètre.
+Les responsables IIT/ISB ne peuvent consulter que les dossiers liés à une formation de leur établissement.
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/equivalences` | 🔒 `candidate` | `{"previous_institution","previous_diploma","target_program_id"?, "academic_path"?}` → `201` dossier `brouillon` avec référence `EQV-AAAA-xxxxxx` |
+| GET | `/equivalences?status=&limit=50&offset=0` | 🔒 candidat / responsable | dossiers du candidat, ou dossiers visibles selon le rôle |
+| GET | `/equivalences/{ref}` | 🔒 propriétaire / responsable | dossier, pièces et matières ; un autre candidat reçoit 404 |
+| PATCH | `/equivalences/{ref}` | 🔒 propriétaire | corrige établissement, diplôme, formation visée ou parcours ; seulement en `brouillon` / `complement_demande` |
+| POST | `/equivalences/{ref}/attachments` | 🔒 propriétaire | multipart `file` + `doc_type` (`releve_notes` ou `descriptif_matiere`) ; PDF texte, 10 Mo max → `201` dossier avec texte extrait et matières reconnues |
+| GET | `/equivalences/{ref}/attachments/{id}` | 🔒 propriétaire / responsable | télécharge le PDF après contrôle d'accès |
+| DELETE | `/equivalences/{ref}/attachments/{id}` | 🔒 propriétaire | retire une pièce du brouillon ou d'un dossier à compléter |
+| POST | `/equivalences/{ref}/courses` | 🔒 propriétaire | ajoute une matière corrigée manuellement (`name`, `grade`, `max_grade`, `credits`, `hours`, `competencies`, `description`, pièce source facultative) |
+| PATCH | `/equivalences/{ref}/courses/{id}` | 🔒 propriétaire | corrige les données extraites ou saisies ; une correction marque la matière comme corrigée manuellement (`extracted=false`) |
+| DELETE | `/equivalences/{ref}/courses/{id}` | 🔒 propriétaire | retire une matière du brouillon ou d'un dossier à compléter |
+| POST | `/equivalences/{ref}/status` | 🔒 propriétaire / responsable académique / `admin` | `{"status","comment"?}` ; changements validés par `workflow.py`, historisés dans `status_history`. Le refus requiert un commentaire |
+| GET | `/equivalences/{ref}/history` | 🔒 propriétaire / responsable | historique chronologique des transitions du dossier et de ses rapports |
+| POST | `/equivalences/{ref}/reports` | 🔒 propriétaire / responsable académique / `admin` | génère un rapport de pré-analyse au statut `a_examiner` (taux indicatif, scores par matière, matières manquantes) · `201` |
+| GET | `/equivalences/{ref}/reports` | 🔒 propriétaire / responsable | liste les rapports de pré-analyse du dossier |
+| GET | `/equivalences/{ref}/reports/{report_id}` | 🔒 propriétaire / responsable | détail d'un rapport de pré-analyse |
+| POST | `/equivalences/{ref}/reports/{report_id}/decision` | 🔒 responsable académique / `admin` | `{"status" (valide, refuse), "comment"?, "finalize_request"?}` ; décision humaine uniquement via `workflow.py` |
+
+L'extraction locale ne fait pas d'OCR : un PDF numérisé sans couche texte est accepté et conservé, mais les
+matières doivent être saisies manuellement. La soumission exige au moins un relevé de notes et une matière.
+Les pièces sont stockées dans `UPLOAD_DIR` (défaut `uploads/`, volume Docker `./uploads`).
+
+### Préinscription (SA-74)
+Un candidat connecté crée un brouillon, choisit une formation et donne son consentement au moment de la
+soumission. Le changement de statut passe par `workflow.py` (`brouillon` → `soumise`, historisé). Seul le
+propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
+| GET | `/applications` | 🔒 `candidate` | dossiers du candidat, plus récents d'abord |
+| GET | `/applications/{ref}` | 🔒 propriétaire | dossier · 404 `APPLICATION_NOT_FOUND` |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version"}` → dossier `soumise` · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+
+La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
+
+### Documents officiels (SA-41, SA-42)
+PDF officiels (règlements, calendriers, brochures) qui alimentent le corpus RAG. Fichiers rangés dans
+`DOCUMENTS_DIR` (défaut `documents/`, volume Docker `official_documents_files` sur `/documents`), fiche dans
+`official_documents`. La synchronisation télécharge aussi les PDF des sites officiels (`sync_pdf_document`,
+SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter un changement).
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/rag/documents` | 🔒 `admin` | multipart `file` (PDF, 10 Mio max), `title`, `doc_type` (brochure, reglement, faq, procedure), `institution_id`? → `201 {"id"}` · 400 `INVALID_DOCUMENT` · 413 `DOCUMENT_TOO_LARGE` |
+| GET | `/rag/documents?limit=20&offset=0` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated"}]`, plus récents d'abord |
+| GET | `/rag/documents/{id}` | 🔒 `admin` | fiche · 404 `DOCUMENT_NOT_FOUND` |
+
+### Règles métier (SA-83)
+Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
+[`regles-metier.md`](regles-metier.md).
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/rules?kind=eligibility&institution=IIT&active_only=true` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb` | règles (filtres facultatifs) |
+| POST | `/rules` | 🔒 idem* | `{"kind" (eligibility, discount, required_info), "name", "institution_code"?, "program_level"?, "program_code"?, "field", "operator"?, "value"?, "discount_percent"?, "fee_type"?, "question"?, "message"?, "priority"?, "is_active"?}` → `201 RuleOut` · 422 `INVALID_RULE` |
+| PUT | `/rules/{id}` | 🔒 idem* | remplace la règle · 404 `RULE_NOT_FOUND` |
+| DELETE | `/rules/{id}` | 🔒 idem* | → `204` |
+| POST | `/orientation/evaluate` | 🌐 | `{"profile": {"bac_section","bac_average","math_grade","bac_year","current_level","interests","city","payment_mode" (full, installments)} (tout facultatif), "program_codes"?, "institution_code"?, "program_level"?}` → `{"questions": [{"field","question","priority"}], "programs": [{"code","status" (eligible, non_eligible, a_completer),"reasons","missing_fields","fees": [{"amount","discount_percent","final_amount",…}],"possible_discounts"}], "disclaimer"}` · **pré-orientation indicative**, jamais une décision |
+
+\* un responsable académique ne gère que les règles de son établissement (403 `OUT_OF_SCOPE`, y compris pour une règle générale).
+
+### Banque de questions et critères de notation (SA-78)
+Les questions sont liées à une formation. La banque est administrée par `admin`, `academic_iit` et
+`academic_isb` ; chaque responsable académique est limité aux formations de son établissement.
+Les réponses de référence ne sont exposées qu'à ces rôles de gestion.
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/question-bank?program_code=IIT-ING-GI&dimension=connaissances&difficulty=moyenne&active_only=true` | 🔒 responsables académiques / `admin` | liste filtrable et paginée (50 par défaut, maximum 100) |
+| POST | `/programs/{code}/question-bank` | 🔒 mêmes rôles | crée une question pour une formation, avec dimension, type, difficulté, options, réponse(s) de référence et critères de notation |
+| GET | `/question-bank/{id}` | 🔒 mêmes rôles | détail de la question, réponses attendues et critères ; hors périmètre IIT/ISB retourne 404 |
+| PUT | `/question-bank/{id}` | 🔒 mêmes rôles | remplace la question et ses données de correction |
+| DELETE | `/question-bank/{id}` | 🔒 mêmes rôles | supprime la question, ses réponses de référence et critères associés |
+
+### Entretiens interactifs et rapports de compétences (SA-79, SA-80)
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| POST | `/interviews/sessions` | 🔒 `candidate` | démarre ou reprend une session pour une formation (`program_code`, `num_questions`?, `application_reference`?) · `201` |
+| GET | `/interviews/sessions` | 🔒 propriétaire / enseignants / responsables | liste les sessions d'entretien (filtrable par `status`) |
+| GET | `/interviews/sessions/{id}` | 🔒 propriétaire / enseignants / responsables | progression et question en cours (sans réponses de référence) |
+| POST | `/interviews/sessions/{id}/answers` | 🔒 propriétaire | enregistre une réponse, renvoie une relance (`follow_up`), la question suivante (`next_question`) ou le bilan final (`completed`) |
+| POST | `/interviews/sessions/{id}/abandon` | 🔒 propriétaire | abandonne une session en cours |
+| GET | `/interviews/sessions/{id}/report` | 🔒 propriétaire / enseignants / responsables | rapport de compétences de la session |
+| GET | `/interviews/reports` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb`, `interviewer` | rapports de compétences pour l'enseignant (filtres `program_code`, `has_unreliable`) |
+| GET | `/interviews/reports/{id}` | 🔒 mêmes rôles | détail d'un rapport de compétences |
+
+Dimensions : `connaissances`, `motivation`, `accompagnement`. Types : `choix_unique`, `choix_multiple`,
+`ouverte`. Difficultés : `facile`, `moyenne`, `difficile`. Les choix exigent des options uniques et des réponses
+de référence correspondantes ; une question à choix unique a exactement une réponse correcte. Une question
+ouverte exige au moins un critère, et la somme de leurs points doit égaler le barème maximal.
+
+### Agent (SA-67)
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/agent/tools` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb` | outils de l'agent : `name`, `description`, `kind` (read, action), `roles` (`visitor` = sans compte), `enabled` (`AGENT_DISABLED_TOOLS`), `confirmation`, `parameters` (schéma JSON). Voir [`agent.md`](agent.md). |
+| GET | `/agent/tool-calls?tool=&status=&limit=50` | 🔒 `admin`, `direction` | journal des appels d'outils (SA-63), plus récents d'abord : `role`, `tool`, `kind`, `arguments`, `status` (executed, refused, invalid, error, pending_confirmation, confirmed, cancelled, expired), `result` (résumé), `conversation_id`, `created_at` |
+
 ## Sprints suivants — routes réservées (ne pas réutiliser ces chemins)
 
 | Route | Epic prévue |
@@ -111,12 +230,10 @@ Règles de visibilité :
 | `POST /chat/audio` | Voix (Whisper STT / TTS) |
 | `GET/PUT /candidates/me/profile` | Profil candidat |
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
-| `POST /applications`, `GET /applications/{ref}`, `POST /applications/{ref}/status` | Préinscription + consentement (machine à états) |
+| `POST /applications/{ref}/status` | Traitement de la préinscription par le responsable (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
-| `POST /equivalences`, `POST /equivalences/{ref}/status` | Demandes d'équivalence |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `GET/POST /availability-slots`, `POST /appointments`, `PATCH /appointments/{id}` | Rendez-vous |
 | `POST /interviews/{id}/decision` | Entretien et décision |
 | `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |
-| `POST /rag/documents`, `GET /rag/search` | Administration du corpus RAG |

@@ -1,0 +1,41 @@
+name: Tâche SA-xx
+description: Une tâche technique du sprint, avec le numéro du ticket Project Supervision (Visiora).
+title: "SA-xx: "
+labels: ["tâche"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Titre : `SA-xx: verbe + objet` (même numéro que sur Visiora).
+        Rattacher la tâche à sa story (**sous-issue**), l'assigner, lui donner la milestone du sprint et un label de domaine.
+        Branche : `feature/SA-xx-nom-court` depuis `develop` ; la PR contient `Closes #<numéro de cette issue>`.
+  - type: input
+    id: story
+    attributes:
+      label: Story parente
+      placeholder: "#60 Story — Concevoir et développer l'orchestration de l'agent IA"
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Ce qu'il faut faire et pourquoi.
+    validations:
+      required: true
+  - type: textarea
+    id: dod
+    attributes:
+      label: Fini quand (Definition of Done de la tâche)
+      value: |
+        - [ ] Code + tests pytest (ou build frontend) ; CI verte
+        - [ ] Migration Alembic upgrade/downgrade testée (si schéma modifié)
+        - [ ] Documentation à jour (docs/api.md, docs/…)
+        - [ ] PR relue et approuvée, fusionnée dans `develop`
+    validations:
+      required: true
+  - type: dropdown
+    id: domaine
+    attributes:
+      label: Domaine
+      options: [agent, rag, documents, évaluation, frontend, sécurité, infra, documentation]
+    validations:
+      required: true

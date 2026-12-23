@@ -1,0 +1,565 @@
+{
+  "cleaning": {
+    "characters_after": 167978,
+    "characters_before": 254996,
+    "cleaned_documents": 67,
+    "detected_repetitive_html_lines": [
+      "(+216) 70 28 26 00",
+      "accréditations",
+      "address",
+      "admission",
+      "alumni",
+      "architecture",
+      "big data et analyse de données",
+      "bourse",
+      "campus",
+      "campus 3d",
+      "cellule d’écoute",
+      "contact",
+      "copyright by iit developers © all rights reserved.",
+      "cycle préparatoire",
+      "descriptions",
+      "du diplôme",
+      "email staff",
+      "email étudiant",
+      "filières ingénieur",
+      "formation",
+      "formation continue",
+      "frais international",
+      "frais national",
+      "groupe nau",
+      "guide etudiants & réglement intérieur",
+      "génie civil",
+      "génie des procédés",
+      "génie industriel",
+      "génie informatique",
+      "génie logiciel et systèmes intelligents",
+      "génie mécanique",
+      "home",
+      "info@iit.tn",
+      "inscription",
+      "institut international de technologie",
+      "international",
+      "licence",
+      "licence en informatique",
+      "licence en mécatronique & systèmes intelligents",
+      "licence en systèmes électriques intelligents & énergies renouvelables",
+      "licences technologiques",
+      "mastère",
+      "missions & visions",
+      "moodle",
+      "objectif de la formation",
+      "plans d'études",
+      "politique qualité",
+      "pour informations:",
+      "procédure et frais d’inscription",
+      "pré-requis",
+      "r&d",
+      "route de tunis km 10, technopole el ons, sfax",
+      "route mharza km 1,5 sfax, tunisie",
+      "référentiel métiers",
+      "réseaux et cybersécurité",
+      "réseaux sociaux",
+      "résultat d'apprentissage",
+      "stage",
+      "systèmes embarqués & iot",
+      "université",
+      "valeurs",
+      "vie estudiantine",
+      "vous pouvez nous suivre sur:"
+    ],
+    "documents_without_content_after_cleaning": [
+      {
+        "title": "Architecture",
+        "url": "https://iit.tn/architecture/"
+      },
+      {
+        "title": "campus 3D",
+        "url": "https://iit.tn/campus-3d/"
+      },
+      {
+        "title": "Règlement Intérieur IIT Sfax | Guide Étudiant",
+        "url": "https://iit.tn/test/guide-etudiants-reglement-interieur/"
+      }
+    ],
+    "duplicate_document_groups_removed": 2,
+    "duplicate_records_removed": 2,
+    "input_records": 72,
+    "records_without_nonempty_text": 0,
+    "removed_line_occurrences": {
+      "(+216) 70 28 26 00": 13,
+      "a propos": 5,
+      "accréditations": 13,
+      "admission": 14,
+      "alumni": 13,
+      "architecture": 14,
+      "big data et analyse de données": 13,
+      "bourse": 13,
+      "campus": 13,
+      "campus 3d": 14,
+      "cela prend trop de temps ?": 2,
+      "cellule d’écoute": 13,
+      "contact": 14,
+      "copyright by iit developers © all rights reserved.": 16,
+      "cycle préparatoire": 13,
+      "email staff": 13,
+      "email étudiant": 13,
+      "en cours de chargement…": 2,
+      "filières ingénieur": 13,
+      "formation": 13,
+      "formation continue": 14,
+      "groupe nau": 14,
+      "guide etudiants & réglement intérieur": 14,
+      "génie civil": 13,
+      "génie des procédés": 13,
+      "génie industriel": 13,
+      "génie informatique": 13,
+      "génie logiciel et systèmes intelligents": 13,
+      "génie mécanique": 13,
+      "home": 12,
+      "info@iit.tn": 15,
+      "inscription": 13,
+      "institut international de technologie": 13,
+      "international": 13,
+      "licence": 13,
+      "licence en informatique": 13,
+      "licence en mécatronique & systèmes intelligents": 13,
+      "licence en systèmes électriques intelligents & énergies renouvelables": 13,
+      "licences technologiques": 13,
+      "mastère": 13,
+      "missions & visions": 13,
+      "moodle": 13,
+      "ouvrir dans un nouvel onglet": 2,
+      "politique qualité": 13,
+      "procédure et frais d’inscription": 13,
+      "r&d": 13,
+      "recharger le document": 2,
+      "route de tunis km 10, technopole el ons, sfax": 13,
+      "route mharza km 1,5 sfax, tunisie": 13,
+      "réseaux et cybersécurité": 13,
+      "réseaux sociaux": 13,
+      "stage": 13,
+      "systèmes embarqués & iot": 13,
+      "université": 14,
+      "valeurs": 13,
+      "vie estudiantine": 13,
+      "vous pouvez nous suivre sur:": 13
+    },
+    "repeated_html_blocks_removed": [
+      {
+        "blocks_removed": 93,
+        "lines_removed": 743,
+        "url": "https://iit.tn/nos-etudiants-entrepreneurs/"
+      }
+    ],
+    "short_documents_after_cleaning": [
+      {
+        "characters": 7,
+        "document_id": "9c0736a282d77e28ea176f88efa2ed4d316a36f21e5f1e4b2b5cdfccc7faea64",
+        "url": "https://iit.tn/masters/"
+      },
+      {
+        "characters": 8,
+        "document_id": "088282c5a834543d60d8635aa16113a8f647a2a52b753d3a4f1d24a8c94f6918",
+        "url": "https://iit.tn/intranet/"
+      },
+      {
+        "characters": 41,
+        "document_id": "195988f1c3039801954494639c496e5cdd0250d0726768479426212ddeffcda4",
+        "url": "https://iit.tn/3256-2/"
+      },
+      {
+        "characters": 4,
+        "document_id": "e5b1690dfeee293fba0ce0a8dfdf9341cb024c1ca06a46a147f0831a1cbc3872",
+        "url": "https://iit.tn/sleh/"
+      },
+      {
+        "characters": 46,
+        "document_id": "b4ef3e077b1f1d1511c270d3868ecebc5d3862bd52dd9d06924310ed58eb288f",
+        "url": "https://iit.tn/wp-job-portal-jobseeker-controlpanel/"
+      },
+      {
+        "characters": 66,
+        "document_id": "a2adbd84fc7d14de62f337acd41fa67d327d811cb33fd0c85bcae94ac9ebf58d",
+        "url": "https://iit.tn/formation-continue/"
+      }
+    ]
+  },
+  "input_path": "data\\iit_documents.json",
+  "inspection": {
+    "content_hash_text_conflicts": [],
+    "doc_type_distribution": {
+      "html": 69,
+      "pdf": 3
+    },
+    "duplicate_content_hash_groups": [
+      {
+        "count": 2,
+        "key": "45e7975c1606ce9bab58b2a3cea8e68254b32e2dcf403361377e53528ed3bb7b",
+        "record_indexes": [
+          33,
+          35
+        ]
+      },
+      {
+        "count": 2,
+        "key": "29c8c9b39e35beee4ef0df50eb2531fec89ccf3da9bbffcc6518cc25eb4f7e8b",
+        "record_indexes": [
+          34,
+          58
+        ]
+      }
+    ],
+    "duplicate_normalized_text_groups": [
+      {
+        "count": 2,
+        "key": "nos formations votre passerelle à l'international l’institut international de technologie accueille plus de 1 000 étudiants internationaux, dont plus de 700 en ingénierie, originaires de tous les continents. mobilité étudiante (l,m,d), parcours bi-diplômants, erasmus , accords d’échanges d’étudiants, et collaborations internationales. 0123456789001234567890+ universités conventionnés entreprises partenaires certifications international ce message est uniquement visible par les administrateurs/administratrices. problème d’affichage des publications facebook. mise en cache de sauvegarde en cours. cliquer pour afficher l’erreur erreur: the user must be an administrator, editor, or moderator of the page in order to impersonate it. if the page business requires two factor authentication, the user also needs to enable two factor authentication. type: oauthexception nos partenaires académiques",
+        "record_indexes": [
+          33,
+          35
+        ]
+      },
+      {
+        "count": 2,
+        "key": "l’iit, tant d’univers à explorer : notre vaste choix de programmes d’études couvre tous les domaines du savoir et multiplie les possibilités de combinaisons de disciplines. le formulaire ci-après est la manière la plus rapide de déposer une demande d’admission. les informations demandées sont primordiales pour la constitution de votre dossier. ces informations sont confidentielles, et, il nous est interdit de les divulguer ou de les mettre à la disposition sans votre autorisation. nous sommes tenus par les règles d’usage de la protection des données personnelles. une fois votre demande d’admission transmise à l’iit, elle sera étudiée par une commission pédagogique. vous pouvez dès à présent déposer vos dossiers d’inscription.",
+        "record_indexes": [
+          34,
+          58
+        ]
+      }
+    ],
+    "duplicate_url_groups": [],
+    "excessive_whitespace_records": [
+      {
+        "excessive_line_breaks": false,
+        "record_index": 23,
+        "repeated_spaces_or_tabs": true,
+        "url": "https://iit.tn/a-propos/"
+      },
+      {
+        "excessive_line_breaks": true,
+        "record_index": 34,
+        "repeated_spaces_or_tabs": true,
+        "url": "https://iit.tn/acceuil/"
+      },
+      {
+        "excessive_line_breaks": true,
+        "record_index": 36,
+        "repeated_spaces_or_tabs": true,
+        "url": "https://iit.tn/acceuil-2/"
+      },
+      {
+        "excessive_line_breaks": false,
+        "record_index": 71,
+        "repeated_spaces_or_tabs": true,
+        "url": "https://iit.tn/wp-content/uploads/2026/11/Avis-dappel-a-manifestation-dinteret-DigitalLife4ALL.pdf"
+      },
+      {
+        "excessive_line_breaks": true,
+        "record_index": 72,
+        "repeated_spaces_or_tabs": true,
+        "url": "https://iit.tn/wp-content/uploads/2026/11/Termes-de-reference-DigitalLife4ALL.pdf"
+      }
+    ],
+    "fields_present": [
+      "content_hash",
+      "doc_type",
+      "language",
+      "scraped_at",
+      "source_date",
+      "text",
+      "title",
+      "url"
+    ],
+    "html_tag_artifacts": 0,
+    "invalid_record_details": [],
+    "invalid_records": 0,
+    "invalid_source_urls": [],
+    "language_distribution": {
+      "<missing>": 3,
+      "fr": 69
+    },
+    "missing_or_empty_fields": {
+      "content_hash": 0,
+      "doc_type": 0,
+      "language": 3,
+      "scraped_at": 0,
+      "source_date": 3,
+      "text": 0,
+      "title": 0,
+      "url": 0
+    },
+    "repetitive_html_lines": [
+      {
+        "document_count": 30,
+        "line": "formation"
+      },
+      {
+        "document_count": 29,
+        "line": "contact"
+      },
+      {
+        "document_count": 19,
+        "line": "institut international de technologie"
+      },
+      {
+        "document_count": 16,
+        "line": "info@iit.tn"
+      },
+      {
+        "document_count": 16,
+        "line": "copyright by iit developers © all rights reserved."
+      },
+      {
+        "document_count": 16,
+        "line": "frais international"
+      },
+      {
+        "document_count": 16,
+        "line": "pré-requis"
+      },
+      {
+        "document_count": 16,
+        "line": "pour informations:"
+      },
+      {
+        "document_count": 16,
+        "line": "frais national"
+      },
+      {
+        "document_count": 15,
+        "line": "génie des procédés"
+      },
+      {
+        "document_count": 15,
+        "line": "génie informatique"
+      },
+      {
+        "document_count": 14,
+        "line": "vie estudiantine"
+      },
+      {
+        "document_count": 14,
+        "line": "stage"
+      },
+      {
+        "document_count": 14,
+        "line": "licence"
+      },
+      {
+        "document_count": 14,
+        "line": "génie mécanique"
+      },
+      {
+        "document_count": 14,
+        "line": "bourse"
+      },
+      {
+        "document_count": 14,
+        "line": "génie civil"
+      },
+      {
+        "document_count": 14,
+        "line": "génie industriel"
+      },
+      {
+        "document_count": 13,
+        "line": "vous pouvez nous suivre sur:"
+      },
+      {
+        "document_count": 13,
+        "line": "email staff"
+      },
+      {
+        "document_count": 13,
+        "line": "campus"
+      },
+      {
+        "document_count": 13,
+        "line": "campus 3d"
+      },
+      {
+        "document_count": 13,
+        "line": "licence en systèmes électriques intelligents & énergies renouvelables"
+      },
+      {
+        "document_count": 13,
+        "line": "procédure et frais d’inscription"
+      },
+      {
+        "document_count": 13,
+        "line": "cellule d’écoute"
+      },
+      {
+        "document_count": 13,
+        "line": "moodle"
+      },
+      {
+        "document_count": 13,
+        "line": "licences technologiques"
+      },
+      {
+        "document_count": 13,
+        "line": "big data et analyse de données"
+      },
+      {
+        "document_count": 13,
+        "line": "valeurs"
+      },
+      {
+        "document_count": 13,
+        "line": "missions & visions"
+      },
+      {
+        "document_count": 13,
+        "line": "route de tunis km 10, technopole el ons, sfax"
+      },
+      {
+        "document_count": 13,
+        "line": "systèmes embarqués & iot"
+      },
+      {
+        "document_count": 13,
+        "line": "politique qualité"
+      },
+      {
+        "document_count": 13,
+        "line": "formation continue"
+      },
+      {
+        "document_count": 13,
+        "line": "admission"
+      },
+      {
+        "document_count": 13,
+        "line": "cycle préparatoire"
+      },
+      {
+        "document_count": 13,
+        "line": "inscription"
+      },
+      {
+        "document_count": 13,
+        "line": "mastère"
+      },
+      {
+        "document_count": 13,
+        "line": "réseaux sociaux"
+      },
+      {
+        "document_count": 13,
+        "line": "international"
+      },
+      {
+        "document_count": 13,
+        "line": "architecture"
+      },
+      {
+        "document_count": 13,
+        "line": "université"
+      },
+      {
+        "document_count": 13,
+        "line": "licence en mécatronique & systèmes intelligents"
+      },
+      {
+        "document_count": 13,
+        "line": "génie logiciel et systèmes intelligents"
+      },
+      {
+        "document_count": 13,
+        "line": "filières ingénieur"
+      },
+      {
+        "document_count": 13,
+        "line": "accréditations"
+      },
+      {
+        "document_count": 13,
+        "line": "alumni"
+      },
+      {
+        "document_count": 13,
+        "line": "route mharza km 1,5 sfax, tunisie"
+      },
+      {
+        "document_count": 13,
+        "line": "guide etudiants & réglement intérieur"
+      },
+      {
+        "document_count": 13,
+        "line": "licence en informatique"
+      },
+      {
+        "document_count": 13,
+        "line": "(+216) 70 28 26 00"
+      },
+      {
+        "document_count": 13,
+        "line": "réseaux et cybersécurité"
+      },
+      {
+        "document_count": 13,
+        "line": "groupe nau"
+      },
+      {
+        "document_count": 13,
+        "line": "r&d"
+      },
+      {
+        "document_count": 13,
+        "line": "email étudiant"
+      },
+      {
+        "document_count": 12,
+        "line": "home"
+      },
+      {
+        "document_count": 12,
+        "line": "référentiel métiers"
+      },
+      {
+        "document_count": 12,
+        "line": "plans d'études"
+      },
+      {
+        "document_count": 12,
+        "line": "résultat d'apprentissage"
+      },
+      {
+        "document_count": 12,
+        "line": "objectif de la formation"
+      },
+      {
+        "document_count": 12,
+        "line": "*« un droit d’inscription de 800 dt est exigé pour les étudiants tunisiens, et de 800 € pour les étudiants internationaux, en supplément des frais de scolarité mentionnés ci-dessus. »"
+      },
+      {
+        "document_count": 12,
+        "line": "*« les frais indiqués ci-dessus ne s’appliquent qu’à la première année. une majoration annuelle de 5 % est appliquée à partir de la deuxième année. »"
+      },
+      {
+        "document_count": 10,
+        "line": "descriptions"
+      },
+      {
+        "document_count": 10,
+        "line": "du diplôme"
+      },
+      {
+        "document_count": 10,
+        "line": "address"
+      }
+    ],
+    "text_character_count": {
+      "empty": 0,
+      "maximum": 73909,
+      "minimum": 252,
+      "shorter_than_threshold": 0,
+      "threshold": 100
+    },
+    "total_records": 72,
+    "unicode_replacement_characters": 0,
+    "valid_object_records": 72
+  }
+}

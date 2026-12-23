@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { login, register } from "@/lib/api";
+import SocialLogin from "@/components/SocialLogin";
 import { notifyAuthChanged } from "@/lib/useCurrentUser";
 
 export default function InscriptionPage() {
@@ -37,6 +38,7 @@ export default function InscriptionPage() {
     <main className="auth-card">
       <h1>Créer un compte candidat</h1>
       <p className="muted">Votre conversation avec l&apos;assistant sera conservée dans votre espace.</p>
+      <SocialLogin />
       <form onSubmit={onSubmit} className="stack">
         <label>
           Nom complet

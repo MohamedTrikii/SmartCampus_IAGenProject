@@ -1,0 +1,49 @@
+name: Anomalie
+description: Un comportement incorrect constaté sur develop ou main.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: constat
+    attributes:
+      label: Ce qui se passe
+      description: Message d'erreur, réponse du chatbot, capture…
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui était attendu
+    validations:
+      required: true
+  - type: textarea
+    id: reproduire
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. `docker compose up -d db ollama`
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: branche
+    attributes:
+      label: Branche
+      options: [develop, main, autre]
+    validations:
+      required: true
+  - type: dropdown
+    id: gravite
+    attributes:
+      label: Gravité
+      options:
+        - Bloquant (la démo ou la CI ne passe plus)
+        - Majeur (fonction inutilisable, contournement possible)
+        - Mineur (gêne, affichage)
+    validations:
+      required: true
+  - type: textarea
+    id: contexte
+    attributes:
+      label: Contexte
+      description: OS, modèle LLM (LLM_MODEL), commit, langue de la question (FR / tunisien / Arabizi).

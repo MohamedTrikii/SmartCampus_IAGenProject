@@ -1,5 +1,7 @@
 ## Ticket
-SA-<!-- numéro de la tâche Project Supervision (ex. SA-12) -->
+SA-<!-- numéro de la tâche (ex. SA-12) -->
+
+Closes #<!-- numéro de l'issue GitHub de la tâche -->
 
 ## Description
 <!-- Ce qui change et pourquoi (2 à 5 lignes) -->

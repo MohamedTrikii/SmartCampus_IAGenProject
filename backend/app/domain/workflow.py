@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models_workflow import (
@@ -15,6 +16,10 @@ from app.db.models_workflow import (
     ApplicationStatus as A,
     Appointment,
     AppointmentStatus as R,
+    Attachment,
+    EquivalenceCourse,
+    EquivalenceReport,
+    EquivalenceReportStatus as ER,
     EquivalenceRequest,
     EquivalenceStatus as E,
     StatusHistory,
@@ -64,6 +69,13 @@ EQUIVALENCE_TRANSITIONS: dict[E, dict[E, set[str]]] = {
     E.refusee: {},
 }
 
+# ---------------------------------------------------------------- rapport de pré-analyse d'équivalence (SA-72)
+EQUIVALENCE_REPORT_TRANSITIONS: dict[ER, dict[ER, set[str]]] = {
+    ER.a_examiner: {ER.valide: {RESPONSABLE}, ER.refuse: {RESPONSABLE}},
+    ER.valide: {},
+    ER.refuse: {},
+}
+
 # ---------------------------------------------------------------- rendez-vous
 APPOINTMENT_TRANSITIONS: dict[R, dict[R, set[str]]] = {
     R.en_attente: {R.confirme: {RESP_ENTRETIEN}, R.reporte: {RESP_ENTRETIEN}, R.annule: {CANDIDAT, RESP_ENTRETIEN}},
@@ -93,13 +105,20 @@ def _table_for(entity) -> dict:
         return APPLICATION_TRANSITIONS
     if isinstance(entity, EquivalenceRequest):
         return EQUIVALENCE_TRANSITIONS
+    if isinstance(entity, EquivalenceReport):
+        return EQUIVALENCE_REPORT_TRANSITIONS
     if isinstance(entity, Appointment):
         return APPOINTMENT_TRANSITIONS
     raise TypeError(f"Pas de workflow pour {type(entity).__name__}")
 
 
 def _entity_type(entity) -> str:
-    return {Application: "application", EquivalenceRequest: "equivalence", Appointment: "appointment"}[type(entity)]
+    return {
+        Application: "application",
+        EquivalenceRequest: "equivalence",
+        EquivalenceReport: "equivalence_report",
+        Appointment: "appointment",
+    }[type(entity)]
 
 
 def change_status(
@@ -136,10 +155,35 @@ def change_status(
             entity.reminder_count = 0
     if isinstance(entity, EquivalenceRequest):
         if new_status == E.soumise:
+            has_transcript = db.scalar(
+                select(Attachment.id).where(
+                    Attachment.equivalence_request_id == entity.id,
+                    Attachment.doc_type == "releve_notes",
+                ).limit(1)
+            )
+            has_courses = db.scalar(
+                select(EquivalenceCourse.id)
+                .where(EquivalenceCourse.equivalence_request_id == entity.id)
+                .limit(1)
+            )
+            if has_transcript is None:
+                raise TransitionError("Au moins un relevé de notes est obligatoire avant la soumission")
+            if has_courses is None:
+                raise TransitionError("Au moins une matière suivie est obligatoire avant la soumission")
             entity.submitted_at = now
         if new_status in (E.acceptee, E.refusee):
+            if new_status == E.refusee and not (comment and comment.strip()):
+                raise TransitionError("Un commentaire est obligatoire pour refuser une demande d'équivalence")
             entity.decided_at = now
             entity.reviewer_id = user_id
+            entity.decision_comment = comment
+    if isinstance(entity, EquivalenceReport):
+        if new_status in (ER.valide, ER.refuse):
+            if new_status == ER.refuse and not (comment and comment.strip()):
+                raise TransitionError("Un commentaire est obligatoire pour refuser un rapport d'équivalence")
+            entity.reviewed_at = now
+            entity.reviewed_by_id = user_id
+            entity.decision_comment = comment
 
     history = StatusHistory(
         entity_type=_entity_type(entity),

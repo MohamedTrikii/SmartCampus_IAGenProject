@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { login } from "@/lib/api";
+import SocialLogin from "@/components/SocialLogin";
 import { notifyAuthChanged } from "@/lib/useCurrentUser";
 
 export default function ConnexionPage() {
@@ -31,6 +32,7 @@ export default function ConnexionPage() {
   return (
     <main className="auth-card">
       <h1>Connexion</h1>
+      <SocialLogin />
       <form onSubmit={onSubmit} className="stack">
         <label>
           Email

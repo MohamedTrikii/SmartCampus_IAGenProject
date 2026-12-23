@@ -37,3 +37,28 @@ Dépôt : https://github.com/MohamedTrikii/SmartCampus_IAGenProject
 - Tests : `cd backend && pytest`
 - Synchro du catalogue : `cd backend && python -m scripts.sync_sites --dry-run` (puis sans --dry-run)
 - Frontend : `cd frontend && npm install && npm run dev`
+
+## Flux Git et livraisons
+
+```
+feature/SA-xx-nom ──PR + relecture + CI──► develop ──(fin de sprint) PR──► main ──► tag v0.N.0-sprintN + Release
+```
+
+- **Backlog** : tableau GitHub Project « SmartCampus AI — Scrum » (colonnes Backlog → Todo → In Progress →
+  In Review → Done), avec les mêmes numéros `SA-xx` que Project Supervision (Visiora), qui reste le suivi de l'encadrant.
+  Une issue par tâche, rattachée à sa story (sous-issue), assignée à son responsable, avec une milestone par sprint
+  (`Sprint 1`, `Sprint 2`…) et un label de domaine (`agent`, `rag`, `documents`, `évaluation`, `frontend`, `sécurité`, `infra`).
+- **Cycle d'une tâche** : on passe l'issue en *In Progress* et on crée la branche ; on ouvre la PR avec
+  `Closes #<numéro de l'issue>` dans la description (*In Review*) ; la fusion ferme l'issue (*Done*).
+- **Branches protégées** : `main` et `develop` n'acceptent que des PR (pas de push direct ni de push forcé),
+  avec 1 approbation d'un autre membre et la CI verte. Le relecteur est demandé automatiquement (`.github/CODEOWNERS`).
+- **Branches de tâche** : `feature/SA-xx-nom`, créées depuis `develop`, courtes (1 à 3 jours), supprimées après fusion.
+  Mettre sa branche à jour avec `develop` avant de demander la relecture (`git pull origin develop`).
+- **Nouvelle issue** : modèles *User story*, *Tâche SA-xx* et *Anomalie* (onglet Issues → New issue).
+  La fusion d'une PR dans `develop` ferme les issues « Closes #n » (workflow `issues-develop.yml`).
+- **Fin de sprint** : `main` ne contient qu'un commit par sprint. PR `develop` → `main` intitulée
+  `Sprint N — <objectif>` avec le modèle *livraison-sprint* (`?template=livraison-sprint.md`), fusionnée en
+  **Squash and merge**, puis tag `v0.N.0-sprintN`, GitHub Release, et PR `main` → `develop` (merge commit) pour
+  rattacher `develop`. Procédure complète, cérémonies, Definition of Ready / Done : [docs/scrum.md](docs/scrum.md).
+- **Correctif urgent** : `hotfix/SA-xx-nom` créée depuis `main`, PR vers `main`, puis fusion de `main` dans `develop`.
+- **Versions** : `v0.0.0-sprint0` (initialisation), `v0.1.0-sprint1` (socle technique), `v0.2.0-sprint2` (RAG, agent, services), etc.

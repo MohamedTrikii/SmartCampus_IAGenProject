@@ -1,0 +1,676 @@
+{
+  "average_chunk_size_tokens": 200.59259259259258,
+  "chunks_below_configured_minimum": 9,
+  "chunks_per_document": {
+    "05dcb86da1176bb2a8617880959ac6db3f07c5d42af00f31d463014429b0f62a": 2,
+    "088282c5a834543d60d8635aa16113a8f647a2a52b753d3a4f1d24a8c94f6918": 1,
+    "0e6f2e9469eea10012474ff39b8369aa3ef208a979d0d2c1993c352148bc1578": 4,
+    "0e8bb1be703aa50d8a9bac6c33033a1c033bde524f5b42fe59a9ca4d8feb5424": 4,
+    "103ed8224e977cca2a02cdcd6afca350cec17f40df668d26c6a27ec9316f0a37": 8,
+    "1483109f070c629a7c34f9b96c30514731dc3ac00bb929ceee9bc261004d903e": 7,
+    "195988f1c3039801954494639c496e5cdd0250d0726768479426212ddeffcda4": 1,
+    "1d36cffead8e53a28f3f8e1617a92c9c26f3fd46ca59f11bd8ef81d897820372": 5,
+    "1ddf3326a2874125789356d2272ca16c89851af0a6f35f6395b699bd0563be86": 1,
+    "1e801e01f9d40525dc9372ebb98d2410d79746c44f0b5bfefa0977673f3d5e7f": 1,
+    "21733cbac010e0320fb4a6f92035d5d8e10813c214aa17cfb3d4cda4679f4b0f": 3,
+    "2456a890d3493b366a2eda380bf952fe095647398f20a81bb7abdcdb84cfc464": 2,
+    "26b36cd54208f6f27b560c90ec6854c0bb45c26a285d323f4574d24544c3ee81": 1,
+    "291b5324f5989df3daf6565d0a04918d03cd3db92dae7cb685971c3a464c3a63": 4,
+    "2ad135a01b529c7acd21acd096f58dbb2e1b3e42e665364ee2d2fa20e9daf5bf": 1,
+    "2b4bf63e49e1a57edaadbcf0f5a18009ebf00b62e35ba761be2ce164a47f845e": 10,
+    "2c3da7c493a9842f75760a3a2938fe4ee75ddf6aba6169054f16bcaa0d0af483": 5,
+    "2cf85c78385a0ba5aebbdc185c644aee536c8087eaee2ae333725733e2f31eb9": 6,
+    "2f45b0f0fb129990340f0ccbd91f787bbdfbdf291cabc4ac84d1eb04ac617882": 2,
+    "384fbe4b9e69d735fa08e51568a603e10f03c063ae949ce9396b5ea1f526ef0f": 10,
+    "3aacd5857515901ac4a1bcc7b05364dfd5a2034abf329a128bb93d41f742635a": 1,
+    "3dd742f570dea0334d3408d3970f847b8b15e190623bc9ebf4ee434ea1001ddf": 1,
+    "3ebdc4df068c1ddc94ff6fe5439f36ceec407214b45f690869f2c6452b7bfaf2": 2,
+    "450d541c5a75aca9801e581a05484e3c45e2d18af5a74392547dac1b4965a3b6": 3,
+    "487d9b415390a629fd8582d0e635f9b4fadc1f41881f54241abfb798cb0f9342": 5,
+    "49db01b2e37482e46243c96a33b4750524298ccb99fc488fe2320be602f09219": 1,
+    "4a384e16be0b33a5ed500a86f2a07e771f4fb93704df72b471fa37b0aa497872": 5,
+    "4c17d46c147ff3e5f24d9b6b24e8b1ad5b7d2777b787452adfb972a70d03a0f9": 4,
+    "50e481baa369861c5e1c2489b332c8d7076de4eb8146d829e8fb366ce0591de7": 1,
+    "5bb4d27690e05c9696fa2e3f5dda3b764827cfd7e2739681ea1dd8cb9f348276": 1,
+    "63655fa2f8e5f6a716b5fdab71cbe2913e12f5bc2131b1497c6f872f7994ecfd": 1,
+    "691d00ffde9f93ef218250f8941e0b4eaa4121a6a393354f1d73d502075b00c0": 1,
+    "6d521faa956443e9114b79adf9c57c75333a823106d545ba782e709d45a3b146": 6,
+    "73314febf140ca3bab027af0cefb31a33aca7bfd580ab4af4f3b71132d6b134b": 2,
+    "7669b0e37657956b8f652fa5cfedb104da73983a3b1011642c24468b897282e0": 5,
+    "7f9c8e4f8c87b65d4694ffefd4a52a66edbba176783cfe4a3b6200f2afe7f11a": 1,
+    "841892df6e743216faa7e8ecee4a43ffd98f9ce227602427b03729758bf5c2b5": 1,
+    "8435abbf927ea8d324ec07f8c853a6208e417e5af3155875a80eb80c34cb434e": 2,
+    "86ee22f5e2c84d18ee5e2e92780058e9cf4613dd93bbcfc90e864289706a60e5": 1,
+    "89764f5dbc08440513f527b79ee2c8d2b980a99724f32252286ac9f4aa77da00": 1,
+    "8ee808b71781ba75586b5642f774cbd76ab2ac50ccb1e6e53fbd2aff4db3c695": 2,
+    "8fbae2ef6bf6db054b2082e552be13d91d4387a8a5cc0516cecc28e6b4076143": 1,
+    "90f122175233bd924432225be9ec799e6928a917ad90fd32c414c9ae5f347c28": 2,
+    "9c0736a282d77e28ea176f88efa2ed4d316a36f21e5f1e4b2b5cdfccc7faea64": 1,
+    "9d42b266311bacbb65dede747202a179c01b9aad4dcca9970d45b5db46bada1e": 3,
+    "a2adbd84fc7d14de62f337acd41fa67d327d811cb33fd0c85bcae94ac9ebf58d": 1,
+    "ab120e32eabf38e1c27b0c2242f9a7f9cf8dc0fea1c70e8467d2fd56c965c2ed": 10,
+    "ae292eda7c97740f7d7bee19439392a4648eb5e3a8876dad128c67b366a492ad": 3,
+    "b4ef3e077b1f1d1511c270d3868ecebc5d3862bd52dd9d06924310ed58eb288f": 1,
+    "b8f300311975748030eab7f39dc909528b4a8b73f2a6293220f315ba4b248654": 3,
+    "bfe0f56ac3733f4b3f8b086c73e0e55b0352027a3a03378ebe5470b522b620c9": 1,
+    "ce1c8af021784dfbce96ade9123bc9563d0a58e8f5ecf5e3063f51d95f9fe33b": 3,
+    "d0de32b2aa65039c1193549d9535bc587dd1db14b0993e5a55b98a2491e32004": 1,
+    "d12ed3fada156c9bc080ff66bdcb70ae7715e6f9ab89b69cdefbf56a1512d5a3": 3,
+    "d766816d3ce0e9c7df0cd378738ca110de4f12a5122b03635f83c5eef442432b": 4,
+    "da5f4eb27fef85f8d23b23367d79cff87abd1b7517689ebea534526376bac905": 7,
+    "dba9fe69265300aabf49da0357f0c980e13c94b24f4d53a71b70ce9e0396bb72": 2,
+    "dfdf4eceb7b83e6d361467674757644eb54d71d0aa47941f8def56d1678949ba": 2,
+    "e5b1690dfeee293fba0ce0a8dfdf9341cb024c1ca06a46a147f0831a1cbc3872": 1,
+    "e8dd66ed4cebaa1be9b75c5b94353c30ca55e254cbd0d7f6f231e41e83883043": 7,
+    "e98223744383f83ca28071ce73c7f4cfbc85271adb03cef72a5c1d2463f962dc": 5,
+    "ea9c751cb788083c292fa34a572f4864be09d8e60e6357e6d2f4c67adf35cf8c": 1,
+    "eb927f3bfd43af4ac962dcc47a1864a661b8072d77b955c94f589cd960fd074e": 6,
+    "edff4813d89f31e4a209951085dbc8759ac00524485ee14fe524208f6975b6b8": 35,
+    "f4a7e5040a3dc89a1f87ee8d59bb633432b947661c99f91def8da1e9df00d4e2": 1,
+    "f5403b71db0f9e26a5a0ddb74fc6de6e88d0d9f67082c296dad751d16816ec5e": 1,
+    "fe9ee5c3cfcea1286b34bd8ef95063ea6226be869a6fc604fe687f3fe65e3548": 1
+  },
+  "chunks_per_document_summary": {
+    "average": 3.4477611940298507,
+    "maximum": 35,
+    "minimum": 1
+  },
+  "configuration": {
+    "chunk_overlap_tokens": 120,
+    "chunk_size_tokens": 700,
+    "max_chunk_size_tokens": 700,
+    "min_chunk_size_tokens": 40,
+    "tokenizer": "tiktoken:cl100k_base"
+  },
+  "document_metadata_for_chunks": {
+    "05dcb86da1176bb2a8617880959ac6db3f07c5d42af00f31d463014429b0f62a": {
+      "title": "Bourses d'Études IIT Sfax | Types et Conditions",
+      "url": "https://iit.tn/test/bourse/"
+    },
+    "088282c5a834543d60d8635aa16113a8f647a2a52b753d3a4f1d24a8c94f6918": {
+      "title": "INTRANET",
+      "url": "https://iit.tn/intranet/"
+    },
+    "0e6f2e9469eea10012474ff39b8369aa3ef208a979d0d2c1993c352148bc1578": {
+      "title": "Génie Industriel IIT Sfax | Formation d'Ingénieur",
+      "url": "https://iit.tn/filieres-ingenieur/genie-industriel-2/"
+    },
+    "0e8bb1be703aa50d8a9bac6c33033a1c033bde524f5b42fe59a9ca4d8feb5424": {
+      "title": "Candidature",
+      "url": "https://iit.tn/candidature/"
+    },
+    "103ed8224e977cca2a02cdcd6afca350cec17f40df668d26c6a27ec9316f0a37": {
+      "title": "Licence Énergies Renouvelables IIT Sfax | Formation SEIER",
+      "url": "https://iit.tn/licence-en-systemes-electriques-intelligents-energies-renouvelables/"
+    },
+    "1483109f070c629a7c34f9b96c30514731dc3ac00bb929ceee9bc261004d903e": {
+      "title": "Vie Étudiante IIT Sfax | Clubs et Activités",
+      "url": "https://iit.tn/vie-estudiantine-2/"
+    },
+    "195988f1c3039801954494639c496e5cdd0250d0726768479426212ddeffcda4": {
+      "title": "Guide étudiants & Réglement intérieur",
+      "url": "https://iit.tn/3256-2/"
+    },
+    "1d36cffead8e53a28f3f8e1617a92c9c26f3fd46ca59f11bd8ef81d897820372": {
+      "title": "Nos étudiants entrepreneurs",
+      "url": "https://iit.tn/nos-etudiants-entrepreneurs/"
+    },
+    "1ddf3326a2874125789356d2272ca16c89851af0a6f35f6395b699bd0563be86": {
+      "title": "IIT Sfax | Politique Qualité et Amélioration Continue",
+      "url": "https://iit.tn/a-propos/politique-qualite/"
+    },
+    "1e801e01f9d40525dc9372ebb98d2410d79746c44f0b5bfefa0977673f3d5e7f": {
+      "title": "Recherche et Innovation IIT Sfax | Science et Technologie",
+      "url": "https://iit.tn/recherche/"
+    },
+    "21733cbac010e0320fb4a6f92035d5d8e10813c214aa17cfb3d4cda4679f4b0f": {
+      "title": "Cycle Préparatoire IIT Sfax | Préparez Vos Études d'Ingénieur",
+      "url": "https://iit.tn/prepa/"
+    },
+    "2456a890d3493b366a2eda380bf952fe095647398f20a81bb7abdcdb84cfc464": {
+      "title": "Page d’exemple",
+      "url": "https://iit.tn/page-d-exemple/"
+    },
+    "26b36cd54208f6f27b560c90ec6854c0bb45c26a285d323f4574d24544c3ee81": {
+      "title": "IIT Sfax | Accréditations et Labels Internationaux Copier",
+      "url": "https://iit.tn/a-propos/accreditations/"
+    },
+    "291b5324f5989df3daf6565d0a04918d03cd3db92dae7cb685971c3a464c3a63": {
+      "title": "IIT Sfax – École d'Ingénieurs Privée en Tunisie",
+      "url": "https://iit.tn/"
+    },
+    "2ad135a01b529c7acd21acd096f58dbb2e1b3e42e665364ee2d2fa20e9daf5bf": {
+      "title": "Filières Ingénieur IIT Sfax | Découvrez Nos Formations",
+      "url": "https://iit.tn/filieres-ingenieur/"
+    },
+    "2b4bf63e49e1a57edaadbcf0f5a18009ebf00b62e35ba761be2ce164a47f845e": {
+      "title": "Cycle Préparatoire",
+      "url": "https://iit.tn/filieres-ingenieur/cycle-preparatoire/"
+    },
+    "2c3da7c493a9842f75760a3a2938fe4ee75ddf6aba6169054f16bcaa0d0af483": {
+      "title": "Licence Big Data IIT Sfax | Data Science et Intelligence Artificielle",
+      "url": "https://iit.tn/big-data-et-analyse-de-donnees/"
+    },
+    "2cf85c78385a0ba5aebbdc185c644aee536c8087eaee2ae333725733e2f31eb9": {
+      "title": "Licence en Management des Systèmes Industriels",
+      "url": "https://iit.tn/licences/licence-en-management-des-systemes-industriels/"
+    },
+    "2f45b0f0fb129990340f0ccbd91f787bbdfbdf291cabc4ac84d1eb04ac617882": {
+      "title": "Génie Industriel",
+      "url": "https://iit.tn/filieres-ingenieur/genie-industriel/"
+    },
+    "384fbe4b9e69d735fa08e51568a603e10f03c063ae949ce9396b5ea1f526ef0f": {
+      "title": "Licence Mécatronique IIT Sfax | Robotique et Systèmes Intelligents",
+      "url": "https://iit.tn/licence-en-mecatronique-systemes-intelligents/"
+    },
+    "3aacd5857515901ac4a1bcc7b05364dfd5a2034abf329a128bb93d41f742635a": {
+      "title": "Recrutement",
+      "url": "https://iit.tn/carriere/"
+    },
+    "3dd742f570dea0334d3408d3970f847b8b15e190623bc9ebf4ee434ea1001ddf": {
+      "title": "Licences IIT Sfax | Informatique, Technologie et Innovation Copier",
+      "url": "https://iit.tn/licences/"
+    },
+    "3ebdc4df068c1ddc94ff6fe5439f36ceec407214b45f690869f2c6452b7bfaf2": {
+      "title": "ACCEUIL",
+      "url": "https://iit.tn/acceuil/"
+    },
+    "450d541c5a75aca9801e581a05484e3c45e2d18af5a74392547dac1b4965a3b6": {
+      "title": "Admission IIT Sfax | Procédure et Frais d'Inscription",
+      "url": "https://iit.tn/test/procedure-et-frais-dinscription/"
+    },
+    "487d9b415390a629fd8582d0e635f9b4fadc1f41881f54241abfb798cb0f9342": {
+      "title": "Licence Génie Logiciel à Sfax | Web et Mobile",
+      "url": "https://iit.tn/genie-logiciel-systemes-intelligents/"
+    },
+    "49db01b2e37482e46243c96a33b4750524298ccb99fc488fe2320be602f09219": {
+      "title": "Partenaires",
+      "url": "https://iit.tn/international-iit/partenaires/"
+    },
+    "4a384e16be0b33a5ed500a86f2a07e771f4fb93704df72b471fa37b0aa497872": {
+      "title": "Génie Mécanique IIT Sfax | Formation d'Ingénieur",
+      "url": "https://iit.tn/filieres-ingenieur/genie-mecanique-2/"
+    },
+    "4c17d46c147ff3e5f24d9b6b24e8b1ad5b7d2777b787452adfb972a70d03a0f9": {
+      "title": "Mastère Industrie 4.0 à Sfax | IIT Tunisie",
+      "url": "https://iit.tn/mastere/"
+    },
+    "50e481baa369861c5e1c2489b332c8d7076de4eb8146d829e8fb366ce0591de7": {
+      "title": "ADMISSION",
+      "url": "https://iit.tn/test/"
+    },
+    "5bb4d27690e05c9696fa2e3f5dda3b764827cfd7e2739681ea1dd8cb9f348276": {
+      "title": "FORMATION",
+      "url": "https://iit.tn/formation/"
+    },
+    "63655fa2f8e5f6a716b5fdab71cbe2913e12f5bc2131b1497c6f872f7994ecfd": {
+      "title": "Mobilité Internationale",
+      "url": "https://iit.tn/international-iit/mobilite-internationale/"
+    },
+    "691d00ffde9f93ef218250f8941e0b4eaa4121a6a393354f1d73d502075b00c0": {
+      "title": "Groupe NAU Sfax | Découvrez Nos Institutions Copier",
+      "url": "https://iit.tn/groupe-nau/"
+    },
+    "6d521faa956443e9114b79adf9c57c75333a823106d545ba782e709d45a3b146": {
+      "title": "Cycle Ingénieur Génie Civil IIT Sfax | BTP et Construction",
+      "url": "https://iit.tn/filieres-ingenieur/genie-civil/"
+    },
+    "73314febf140ca3bab027af0cefb31a33aca7bfd580ab4af4f3b71132d6b134b": {
+      "title": "Génie Logiciel et Système d’Information",
+      "url": "https://iit.tn/licences/genie-logiciel-et-systeme-dinformation/"
+    },
+    "7669b0e37657956b8f652fa5cfedb104da73983a3b1011642c24468b897282e0": {
+      "title": "Licence Systèmes Embarqués & IoT IIT Sfax | Objets Connectés",
+      "url": "https://iit.tn/systemes-embarques-internet-des-objets-iot/"
+    },
+    "7f9c8e4f8c87b65d4694ffefd4a52a66edbba176783cfe4a3b6200f2afe7f11a": {
+      "title": "Contact IIT Sfax | Coordonnées et Campus",
+      "url": "https://iit.tn/contact-3/"
+    },
+    "841892df6e743216faa7e8ecee4a43ffd98f9ce227602427b03729758bf5c2b5": {
+      "title": "Cellule d'Écoute IIT Sfax | Accompagnement Étudiant",
+      "url": "https://iit.tn/cellule-decoute/"
+    },
+    "8435abbf927ea8d324ec07f8c853a6208e417e5af3155875a80eb80c34cb434e": {
+      "title": "VIE ESTUDIANTINE",
+      "url": "https://iit.tn/vie-estudiantine/"
+    },
+    "86ee22f5e2c84d18ee5e2e92780058e9cf4613dd93bbcfc90e864289706a60e5": {
+      "title": "Management des Systèmes Industriels",
+      "url": "https://iit.tn/licences/management-des-systemes-industriels/"
+    },
+    "89764f5dbc08440513f527b79ee2c8d2b980a99724f32252286ac9f4aa77da00": {
+      "title": "Stages IIT Sfax | Service des Stages et Accompagnement",
+      "url": "https://iit.tn/stage/"
+    },
+    "8ee808b71781ba75586b5642f774cbd76ab2ac50ccb1e6e53fbd2aff4db3c695": {
+      "title": "Campus IIT Sfax | Découvrez Notre Campus Universitaire Copier",
+      "url": "https://iit.tn/campus/"
+    },
+    "8fbae2ef6bf6db054b2082e552be13d91d4387a8a5cc0516cecc28e6b4076143": {
+      "title": "Candidature pour la compétition du meilleur Licencié IIT",
+      "url": "https://iit.tn/candidature-pour-la-competition-du-meilleur-licencie-iit/"
+    },
+    "90f122175233bd924432225be9ec799e6928a917ad90fd32c414c9ae5f347c28": {
+      "title": "Avis-dappel-a-manifestation-dinteret-DigitalLife4ALL",
+      "url": "https://iit.tn/wp-content/uploads/2026/11/Avis-dappel-a-manifestation-dinteret-DigitalLife4ALL.pdf"
+    },
+    "9c0736a282d77e28ea176f88efa2ed4d316a36f21e5f1e4b2b5cdfccc7faea64": {
+      "title": "MASTERS",
+      "url": "https://iit.tn/masters/"
+    },
+    "9d42b266311bacbb65dede747202a179c01b9aad4dcca9970d45b5db46bada1e": {
+      "title": "Génie Civil",
+      "url": "https://iit.tn/filieres-ingenieur/ingenierie-genie-civil/"
+    },
+    "a2adbd84fc7d14de62f337acd41fa67d327d811cb33fd0c85bcae94ac9ebf58d": {
+      "title": "Formation Continue IIT Sfax | NAU Executive",
+      "url": "https://iit.tn/formation-continue/"
+    },
+    "ab120e32eabf38e1c27b0c2242f9a7f9cf8dc0fea1c70e8467d2fd56c965c2ed": {
+      "title": "Critères d’admission",
+      "url": "https://iit.tn/wp-content/uploads/2026/10/Criteres_d_admission.pdf"
+    },
+    "ae292eda7c97740f7d7bee19439392a4648eb5e3a8876dad128c67b366a492ad": {
+      "title": "Génie des Procédés",
+      "url": "https://iit.tn/filieres-ingenieur/genie-des-procedes/"
+    },
+    "b4ef3e077b1f1d1511c270d3868ecebc5d3862bd52dd9d06924310ed58eb288f": {
+      "title": "Jobseeker",
+      "url": "https://iit.tn/wp-job-portal-jobseeker-controlpanel/"
+    },
+    "b8f300311975748030eab7f39dc909528b4a8b73f2a6293220f315ba4b248654": {
+      "title": "Génie Mécanique",
+      "url": "https://iit.tn/filieres-ingenieur/genie-mecanique/"
+    },
+    "bfe0f56ac3733f4b3f8b086c73e0e55b0352027a3a03378ebe5470b522b620c9": {
+      "title": "INTERNATIONAL",
+      "url": "https://iit.tn/international-iit/"
+    },
+    "ce1c8af021784dfbce96ade9123bc9563d0a58e8f5ecf5e3063f51d95f9fe33b": {
+      "title": "École d'Architecture Privée à Sfax | IIT – ISA",
+      "url": "https://iit.tn/architecture-2/"
+    },
+    "d0de32b2aa65039c1193549d9535bc587dd1db14b0993e5a55b98a2491e32004": {
+      "title": "Groupe NAU",
+      "url": "https://iit.tn/a-propos/nau-executive/"
+    },
+    "d12ed3fada156c9bc080ff66bdcb70ae7715e6f9ab89b69cdefbf56a1512d5a3": {
+      "title": "Génie Informatique",
+      "url": "https://iit.tn/filieres-ingenieur/genie-informatique/"
+    },
+    "d766816d3ce0e9c7df0cd378738ca110de4f12a5122b03635f83c5eef442432b": {
+      "title": "Licence Génie Logiciel et Système d'Information",
+      "url": "https://iit.tn/licence-genie-logiciel-et-systheme-dinformation/"
+    },
+    "da5f4eb27fef85f8d23b23367d79cff87abd1b7517689ebea534526376bac905": {
+      "title": "Génie Informatique IIT Sfax | Logiciel, Cybersécurité et IA",
+      "url": "https://iit.tn/filieres-ingenieur/genie-informatique-2/"
+    },
+    "dba9fe69265300aabf49da0357f0c980e13c94b24f4d53a71b70ce9e0396bb72": {
+      "title": "About me",
+      "url": "https://iit.tn/about-me/"
+    },
+    "dfdf4eceb7b83e6d361467674757644eb54d71d0aa47941f8def56d1678949ba": {
+      "title": "Projets",
+      "url": "https://iit.tn/international-iit/projet/"
+    },
+    "e5b1690dfeee293fba0ce0a8dfdf9341cb024c1ca06a46a147f0831a1cbc3872": {
+      "title": "sleh",
+      "url": "https://iit.tn/sleh/"
+    },
+    "e8dd66ed4cebaa1be9b75c5b94353c30ca55e254cbd0d7f6f231e41e83883043": {
+      "title": "UNIVERSITÉ",
+      "url": "https://iit.tn/a-propos/"
+    },
+    "e98223744383f83ca28071ce73c7f4cfbc85271adb03cef72a5c1d2463f962dc": {
+      "title": "Licence Réseaux et Cybersécurité IIT Sfax | Cloud & DevSecOps",
+      "url": "https://iit.tn/reseaux-et-cybersecurite/"
+    },
+    "ea9c751cb788083c292fa34a572f4864be09d8e60e6357e6d2f4c67adf35cf8c": {
+      "title": "Valeurs de l'IIT Sfax | Excellence, Éthique et Innovation",
+      "url": "https://iit.tn/a-propos/valeurs-de-linstitut/"
+    },
+    "eb927f3bfd43af4ac962dcc47a1864a661b8072d77b955c94f589cd960fd074e": {
+      "title": "Génie des Procédés IIT Sfax | Formation d'Ingénieur",
+      "url": "https://iit.tn/genie-des-procedes/"
+    },
+    "edff4813d89f31e4a209951085dbc8759ac00524485ee14fe524208f6975b6b8": {
+      "title": "Termes-de-reference-DigitalLife4ALL",
+      "url": "https://iit.tn/wp-content/uploads/2026/11/Termes-de-reference-DigitalLife4ALL.pdf"
+    },
+    "f4a7e5040a3dc89a1f87ee8d59bb633432b947661c99f91def8da1e9df00d4e2": {
+      "title": "IIT Sfax | Nos Missions, Notre Vision et Nos Engagements",
+      "url": "https://iit.tn/a-propos/missions-visions/"
+    },
+    "f5403b71db0f9e26a5a0ddb74fc6de6e88d0d9f67082c296dad751d16816ec5e": {
+      "title": "Alumni IIT Sfax | Réseau, Carrière et Mentorat",
+      "url": "https://iit.tn/alumni/"
+    },
+    "fe9ee5c3cfcea1286b34bd8ef95063ea6226be869a6fc604fe687f3fe65e3548": {
+      "title": "A propos international",
+      "url": "https://iit.tn/international-iit/a-propos-2/"
+    }
+  },
+  "documents_without_chunks": [],
+  "duplicate_chunk_groups_merged": 3,
+  "duplicate_chunks_removed": 15,
+  "input_path": "data\\iit_documents.json",
+  "maximum_chunk_size_tokens": 697,
+  "minimum_chunk_size_tokens": 2,
+  "minimum_chunk_size_tokens_configured": 40,
+  "token_distribution": {
+    "buckets": {
+      "1-99": 92,
+      "100-299": 77,
+      "300-499": 21,
+      "500-699": 26,
+      "700+": 0
+    },
+    "counts": [
+      98,
+      670,
+      195,
+      569,
+      163,
+      141,
+      3,
+      271,
+      3,
+      13,
+      71,
+      678,
+      475,
+      568,
+      448,
+      244,
+      667,
+      233,
+      675,
+      284,
+      677,
+      385,
+      697,
+      588,
+      2,
+      202,
+      46,
+      14,
+      171,
+      44,
+      81,
+      40,
+      42,
+      42,
+      41,
+      46,
+      162,
+      64,
+      72,
+      84,
+      42,
+      45,
+      330,
+      25,
+      64,
+      88,
+      146,
+      85,
+      159,
+      59,
+      52,
+      205,
+      52,
+      412,
+      401,
+      91,
+      95,
+      94,
+      94,
+      610,
+      633,
+      86,
+      292,
+      497,
+      540,
+      95,
+      56,
+      194,
+      97,
+      55,
+      156,
+      140,
+      310,
+      220,
+      117,
+      424,
+      364,
+      111,
+      104,
+      183,
+      104,
+      195,
+      168,
+      566,
+      46,
+      388,
+      137,
+      154,
+      106,
+      377,
+      102,
+      74,
+      174,
+      223,
+      174,
+      47,
+      186,
+      133,
+      91,
+      148,
+      176,
+      51,
+      41,
+      97,
+      45,
+      51,
+      209,
+      206,
+      223,
+      98,
+      89,
+      127,
+      114,
+      101,
+      134,
+      113,
+      80,
+      141,
+      46,
+      92,
+      90,
+      131,
+      100,
+      108,
+      375,
+      257,
+      131,
+      690,
+      675,
+      474,
+      176,
+      150,
+      108,
+      676,
+      691,
+      509,
+      56,
+      111,
+      680,
+      697,
+      696,
+      413,
+      242,
+      138,
+      691,
+      536,
+      113,
+      113,
+      666,
+      583,
+      17,
+      164,
+      407,
+      133,
+      36,
+      107,
+      465,
+      263,
+      80,
+      181,
+      74,
+      222,
+      133,
+      80,
+      326,
+      429,
+      339,
+      54,
+      46,
+      16,
+      93,
+      49,
+      56,
+      43,
+      171,
+      45,
+      109,
+      73,
+      168,
+      380,
+      136,
+      63,
+      75,
+      149,
+      86,
+      57,
+      516,
+      222,
+      78,
+      46,
+      97,
+      168,
+      67,
+      82,
+      42,
+      96,
+      52,
+      45,
+      117,
+      230,
+      106,
+      58,
+      44,
+      52,
+      79,
+      227,
+      90,
+      80,
+      57,
+      74,
+      51,
+      79,
+      58,
+      67,
+      49,
+      279
+    ]
+  },
+  "tokenizer": "tiktoken:cl100k_base",
+  "total_chunks": 216,
+  "total_documents": 67,
+  "undersized_chunk_exceptions": [
+    {
+      "chunk_id": "9c0736a282d77e28ea176f88efa2ed4d316a36f21e5f1e4b2b5cdfccc7faea64-chunk-00000",
+      "document_id": "9c0736a282d77e28ea176f88efa2ed4d316a36f21e5f1e4b2b5cdfccc7faea64",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "MASTERS",
+      "title": "MASTERS",
+      "token_count": 3,
+      "url": "https://iit.tn/masters/"
+    },
+    {
+      "chunk_id": "088282c5a834543d60d8635aa16113a8f647a2a52b753d3a4f1d24a8c94f6918-chunk-00000",
+      "document_id": "088282c5a834543d60d8635aa16113a8f647a2a52b753d3a4f1d24a8c94f6918",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "INTRANET",
+      "title": "INTRANET",
+      "token_count": 3,
+      "url": "https://iit.tn/intranet/"
+    },
+    {
+      "chunk_id": "195988f1c3039801954494639c496e5cdd0250d0726768479426212ddeffcda4-chunk-00000",
+      "document_id": "195988f1c3039801954494639c496e5cdd0250d0726768479426212ddeffcda4",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Guide étudiants & Réglement intérieur",
+      "title": "Guide étudiants & Réglement intérieur",
+      "token_count": 13,
+      "url": "https://iit.tn/3256-2/"
+    },
+    {
+      "chunk_id": "e5b1690dfeee293fba0ce0a8dfdf9341cb024c1ca06a46a147f0831a1cbc3872-chunk-00000",
+      "document_id": "e5b1690dfeee293fba0ce0a8dfdf9341cb024c1ca06a46a147f0831a1cbc3872",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "sleh",
+      "title": "sleh",
+      "token_count": 2,
+      "url": "https://iit.tn/sleh/"
+    },
+    {
+      "chunk_id": "b4ef3e077b1f1d1511c270d3868ecebc5d3862bd52dd9d06924310ed58eb288f-chunk-00000",
+      "document_id": "b4ef3e077b1f1d1511c270d3868ecebc5d3862bd52dd9d06924310ed58eb288f",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Jobseeker",
+      "title": "Jobseeker",
+      "token_count": 14,
+      "url": "https://iit.tn/wp-job-portal-jobseeker-controlpanel/"
+    },
+    {
+      "chunk_id": "d0de32b2aa65039c1193549d9535bc587dd1db14b0993e5a55b98a2491e32004-chunk-00000",
+      "document_id": "d0de32b2aa65039c1193549d9535bc587dd1db14b0993e5a55b98a2491e32004",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "IIT",
+      "title": "Groupe NAU",
+      "token_count": 25,
+      "url": "https://iit.tn/a-propos/nau-executive/"
+    },
+    {
+      "chunk_id": "a2adbd84fc7d14de62f337acd41fa67d327d811cb33fd0c85bcae94ac9ebf58d-chunk-00000",
+      "document_id": "a2adbd84fc7d14de62f337acd41fa67d327d811cb33fd0c85bcae94ac9ebf58d",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Formation Continue IIT Sfax | NAU Executive",
+      "title": "Formation Continue IIT Sfax | NAU Executive",
+      "token_count": 17,
+      "url": "https://iit.tn/formation-continue/"
+    },
+    {
+      "chunk_id": "05dcb86da1176bb2a8617880959ac6db3f07c5d42af00f31d463014429b0f62a-chunk-00000",
+      "document_id": "05dcb86da1176bb2a8617880959ac6db3f07c5d42af00f31d463014429b0f62a",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Bourses d'Études IIT Sfax | Types et Conditions",
+      "title": "Bourses d'Études IIT Sfax | Types et Conditions",
+      "token_count": 36,
+      "url": "https://iit.tn/test/bourse/"
+    },
+    {
+      "chunk_id": "ab120e32eabf38e1c27b0c2242f9a7f9cf8dc0fea1c70e8467d2fd56c965c2ed-chunk-00000",
+      "document_id": "ab120e32eabf38e1c27b0c2242f9a7f9cf8dc0fea1c70e8467d2fd56c965c2ed",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Critères d’admission",
+      "title": "Critères d’admission",
+      "token_count": 16,
+      "url": "https://iit.tn/wp-content/uploads/2026/10/Criteres_d_admission.pdf"
+    }
+  ],
+  "undersized_chunk_policy": "Short source sections are retained when they cannot be combined without exceeding the maximum chunk size."
+}

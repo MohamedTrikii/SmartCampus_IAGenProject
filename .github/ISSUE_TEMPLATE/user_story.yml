@@ -1,0 +1,55 @@
+name: User story
+description: Un besoin du point de vue d'un acteur (candidat, responsable, administrateur…), découpé ensuite en tâches SA-xx.
+title: "Story — "
+labels: ["story"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Une story = un besoin livrable en un sprint. Ses tâches `SA-xx` sont ajoutées en **sous-issues**.
+        Renseigner ensuite dans le tableau : *Sprint*, *Epic*, *Priorité*, *Points*.
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      description: "En tant que … je veux … afin de …"
+      placeholder: En tant que candidat, je veux …, afin de …
+    validations:
+      required: true
+  - type: textarea
+    id: criteres
+    attributes:
+      label: Critères d'acceptation
+      description: Conditions vérifiables (une par ligne), idéalement sous la forme Étant donné / Quand / Alors.
+      placeholder: |
+        - [ ] Étant donné …, quand …, alors …
+        - [ ] …
+    validations:
+      required: true
+  - type: dropdown
+    id: epic
+    attributes:
+      label: Epic
+      options:
+        - EP-01 Cadrage et conception
+        - EP-02 Socle technique
+        - EP-03 LLM et évaluation
+        - EP-04 Gestion documentaire
+        - EP-05 RAG
+        - EP-06 Agent IA et orientation
+        - EP-07 Services au candidat
+    validations:
+      required: true
+  - type: textarea
+    id: taches
+    attributes:
+      label: Tâches prévues
+      description: Numéros Visiora (Project Supervision), créées ensuite comme sous-issues.
+      placeholder: |
+        - SA-xx …
+        - SA-yy …
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes, maquettes, données à vérifier
+      description: Toute donnée officielle (frais, dates, moyennes) non confirmée reste un TODO explicite.

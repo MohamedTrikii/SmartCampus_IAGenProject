@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Tableau Scrum (backlog, sprint courant, kanban)
+    url: https://github.com/users/MohamedTrikii/projects/7
+    about: Voir l'avancement du sprint avant d'ouvrir une issue.
+  - name: Règles du projet et flux Git
+    url: https://github.com/MohamedTrikii/SmartCampus_IAGenProject/blob/develop/CONTRIBUTING.md
+    about: Branches, commits SA-xx, relecture, livraison de fin de sprint.

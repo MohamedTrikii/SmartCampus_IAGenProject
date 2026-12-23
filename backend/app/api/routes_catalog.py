@@ -1,7 +1,9 @@
 """API catalogue des formations et frais officiels (SA-19) — source de vérité pour l'agent."""
+from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -12,6 +14,7 @@ from app.db.models import (
     AdmissionRequirement,
     Institution,
     Program,
+    ProgramCourse,
     ProgramFee,
     ProgramLevel,
     User,
@@ -109,3 +112,96 @@ def update_program(code: str, payload: ProgramIn, db: DbDep, user: EditorDep):
     program.data_source = "manual"  # une correction humaine verrouille la formation
     db.commit()
     return _get_program(db, program.code)
+
+
+# ---------------------------------------------------------------- programme officiel (matières)
+class ProgramCourseIn(BaseModel):
+    code: str | None = Field(default=None, max_length=40)
+    name: str = Field(min_length=1, max_length=200)
+    semester: str | None = Field(default=None, max_length=30)
+    description: str | None = Field(default=None, max_length=10000)
+    competencies: list[str] = Field(default_factory=list, max_length=30)
+    credits: Decimal | None = Field(default=None, gt=0, le=1000)
+    hours: Decimal | None = Field(default=None, gt=0, le=5000)
+    is_required: bool = True
+    position: int = Field(default=0, ge=0)
+
+
+class ProgramCourseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str | None
+    name: str
+    semester: str | None
+    description: str | None
+    competencies: list[str]
+    credits: Decimal | None
+    hours: Decimal | None
+    is_required: bool
+    position: int
+
+
+def _validated_program_course_data(item: ProgramCourseIn) -> dict:
+    name = item.name.strip()
+    if not name:
+        raise ApiError(status.HTTP_422_UNPROCESSABLE_ENTITY, "Le nom de la matière est obligatoire", "INVALID_COURSE")
+    competencies = [c.strip() for c in item.competencies if c and c.strip()]
+    return {**item.model_dump(exclude={"name", "competencies"}), "name": name, "competencies": competencies}
+
+
+@router.get("/programs/{code}/courses", response_model=list[ProgramCourseOut])
+def list_program_courses(code: str, db: DbDep):
+    program = db.scalar(
+        select(Program).where(Program.code == code).options(selectinload(Program.courses))
+    )
+    if program is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Formation introuvable", "PROGRAM_NOT_FOUND")
+    return program.courses
+
+
+@router.put("/programs/{code}/courses", response_model=list[ProgramCourseOut])
+def replace_program_courses(code: str, items: list[ProgramCourseIn], db: DbDep, user: EditorDep):
+    program = db.scalar(
+        select(Program)
+        .where(Program.code == code)
+        .options(selectinload(Program.institution), selectinload(Program.courses))
+    )
+    if program is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Formation introuvable", "PROGRAM_NOT_FOUND")
+    _check_scope(user, program.institution.code)
+    program.courses.clear()
+    db.flush()
+    for idx, item in enumerate(items):
+        data = _validated_program_course_data(item)
+        if "position" not in item.model_fields_set:
+            data["position"] = idx
+        program.courses.append(ProgramCourse(**data))
+    db.commit()
+    db.refresh(program)
+    return program.courses
+
+
+@router.post("/programs/{code}/courses", response_model=ProgramCourseOut, status_code=status.HTTP_201_CREATED)
+def add_program_course(code: str, item: ProgramCourseIn, db: DbDep, user: EditorDep):
+    program = _get_program(db, code)
+    _check_scope(user, program.institution.code)
+    course = ProgramCourse(program_id=program.id, **_validated_program_course_data(item))
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+    return course
+
+
+@router.delete("/programs/{code}/courses/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_program_course(code: str, course_id: int, db: DbDep, user: EditorDep):
+    program = _get_program(db, code)
+    _check_scope(user, program.institution.code)
+    course = db.scalar(
+        select(ProgramCourse).where(ProgramCourse.id == course_id, ProgramCourse.program_id == program.id)
+    )
+    if course is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Matière introuvable", "COURSE_NOT_FOUND")
+    db.delete(course)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
