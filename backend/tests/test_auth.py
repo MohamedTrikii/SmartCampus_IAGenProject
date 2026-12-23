@@ -127,3 +127,10 @@ def test_anonymous_visitor_cannot_access_protected_routes(client, session_id, me
 def test_password_longer_than_bcrypt_limit_is_rejected(client):
     r = client.post(f"{API}/auth/register", json={"email": "long@test.tn", "password": "a" * 73, "full_name": "Long"})
     assert r.status_code == 422 and r.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_demo_admin_can_read_its_profile(client):
+    """« .local » est un domaine réservé : EmailStr le refuse, mais le compte de démo doit pouvoir se connecter."""
+    r = client.get(f"{API}/auth/me", headers=login(client, *ADMIN))
+    assert r.status_code == 200
+    assert r.json()["email"] == ADMIN[0] and r.json()["role"] == "admin"
