@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from math import sqrt
 
-from sqlalchemy import String, cast, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -118,6 +118,7 @@ class SemanticSearchService:
             )
             .where(
                 RagChunk.corpus == settings.rag_corpus,
+                func.length(RagChunk.content_text) >= settings.rag_min_chunk_chars,
                 OfficialDocument.is_validated.is_(True),
                 or_(OfficialDocument.http_status.is_(None), OfficialDocument.http_status == 200),
                 or_(status.is_(None), status == "published"),

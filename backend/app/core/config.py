@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     rag_top_k: int = 20
     rag_min_score: float = 0.65
     rag_max_sources: int = 5
+    # passages ignorés sous cette longueur (« INTRANET », titres seuls) : ils captaient les questions (SA-58)
+    rag_min_chunk_chars: int = 100
+    # question en tunisien ou Arabizi reformulée en français avant la recherche (SA-58 : hit@5 33 % → 67-75 %)
+    rag_query_rewrite: bool = True
     rag_prompt_max_tokens: int = 6000
     rag_history_turns: int = 4
     rag_llm_temperature: float = 0.1

@@ -8,9 +8,16 @@ from sqlalchemy.dialects import postgresql
 from app.api.routes_chat import get_semantic_search
 from app.core.config import settings
 from app.core.security import create_access_token
-from app.llm.client import get_llm
+from app.llm.client import LLMUnavailable, get_llm
 from app.main import app
-from app.services.rag_answer import NO_RELIABLE_ANSWER, PromptBuilder, RagAnswerService, SYSTEM_PROMPT, _truncate
+from app.services.rag_answer import (
+    NO_RELIABLE_ANSWER,
+    SYSTEM_PROMPT,
+    PromptBuilder,
+    RagAnswerService,
+    _truncate,
+    search_query,
+)
 from app.services.semantic_search import SearchPassage, SemanticSearchService, _is_expired
 
 
@@ -55,6 +62,7 @@ def test_search_query_enforces_publication_expiry_and_scope_in_database(monkeypa
     assert "official_documents.source_url" in sql
     assert "rag_chunks.metadata" in sql
     assert "rag_chunks.corpus" in sql
+    assert "length(rag_chunks.content_text)" in sql  # passages trop courts ignorés (RAG_MIN_CHUNK_CHARS)
     assert "LIMIT" in sql
 
 
@@ -305,3 +313,43 @@ def test_ask_api_without_candidate_id_saves_question_and_answer_in_conversation(
         ("user", "Et ensuite ?"),
         ("assistant", "[1] Réponse issue du document."),
     ]
+
+
+def test_search_query_rewrites_dialect_in_french_and_keeps_french_questions(monkeypatch):
+    monkeypatch.setattr(settings, "rag_query_rewrite", True)
+    llm = RecordingLLM(content="Quelles sont les conditions d'admission ?\nexplication inutile")
+
+    assert search_query("Quelles sont les conditions d'accès ?", llm) == "Quelles sont les conditions d'accès ?"
+    assert llm.calls == []  # aucune reformulation pour une question en français
+
+    assert search_query("kifech ysir l'admission fel cycle ingénieur ?", llm) == "Quelles sont les conditions d'admission ?"
+    assert llm.calls[0][2] == 0.0
+
+    monkeypatch.setattr(settings, "rag_query_rewrite", False)
+    assert search_query("شنية الشروط ؟", llm) == "شنية الشروط ؟"
+
+
+def test_search_query_falls_back_to_original_question_when_llm_is_down(monkeypatch):
+    monkeypatch.setattr(settings, "rag_query_rewrite", True)
+
+    class DownLLM:
+        def chat(self, *_args, **_kwargs):
+            raise LLMUnavailable("down")
+
+    assert search_query("9adech yeklef el licence ?", DownLLM()) == "9adech yeklef el licence ?"
+
+
+def test_answer_searches_with_rewritten_query_but_answers_the_original_question(monkeypatch):
+    monkeypatch.setattr(settings, "rag_query_rewrite", True)
+    searched = []
+
+    class Search:
+        def search(self, question, *, limit):
+            searched.append(question)
+            return [_passage("chunk-1", "Frais national 667DT/9 mois*")]
+
+    llm = RecordingLLM(content="Combien coûte la licence ?")
+    RagAnswerService(Search(), llm).answer("9adech yeklef el licence ?")
+
+    assert searched == ["Combien coûte la licence ?"]
+    assert "9adech yeklef el licence ?" in llm.calls[1][0][1]["content"]
