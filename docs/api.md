@@ -171,8 +171,10 @@ SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter u
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/rag/documents` | 🔒 `admin` | multipart `file` (PDF, 10 Mio max), `title`, `doc_type` (brochure, reglement, faq, procedure), `institution_id`? → `201 {"id"}` · 400 `INVALID_DOCUMENT` · 413 `DOCUMENT_TOO_LARGE` |
-| GET | `/rag/documents?limit=20&offset=0` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated"}]`, plus récents d'abord |
+| GET | `/rag/documents?limit=20&offset=0&is_validated=false` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated"}]`, plus récents d'abord ; `is_validated` facultatif (`false` = en attente de publication) |
 | GET | `/rag/documents/{id}` | 🔒 `admin` | fiche · 404 `DOCUMENT_NOT_FOUND` |
+| POST | `/rag/documents/{id}/publish` | 🔒 `admin` | publie le document : ses passages deviennent consultables par le chat (RAG) → fiche avec `is_validated: true` · 404 `DOCUMENT_NOT_FOUND` |
+| POST | `/rag/documents/{id}/unpublish` | 🔒 `admin` | retire le document : le chat ne le consulte plus → fiche avec `is_validated: false` · 404 |
 
 ### Règles métier (SA-83)
 Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :

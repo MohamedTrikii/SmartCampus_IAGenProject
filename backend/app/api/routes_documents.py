@@ -1,9 +1,10 @@
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy import select
 
-from app.api.deps import DbDep, require_roles
+from app.api.deps import CurrentUser, DbDep, require_roles
 from app.api.schemas import OfficialDocumentOut
 from app.core.config import settings
 from app.core.errors import ApiError
@@ -12,6 +13,7 @@ from app.scraping.fetcher import MAX_DOCUMENT_BYTES
 from app.services.documents import save_official_document
 
 router = APIRouter(prefix="/rag/documents", tags=["Documents"])
+log = logging.getLogger(__name__)
 
 MAX_PDF_SIZE = MAX_DOCUMENT_BYTES  # 10 Mio
 
@@ -56,13 +58,12 @@ def list_documents(
     db: DbDep,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    is_validated: bool | None = Query(None, description="false = documents en attente de publication"),
 ):
-    statement = (
-        select(OfficialDocument)
-        .order_by(OfficialDocument.id.desc())
-        .offset(offset)
-        .limit(limit)
-    )
+    statement = select(OfficialDocument)
+    if is_validated is not None:
+        statement = statement.where(OfficialDocument.is_validated.is_(is_validated))
+    statement = statement.order_by(OfficialDocument.id.desc()).offset(offset).limit(limit)
     return db.scalars(statement).all()
 
 
@@ -77,3 +78,37 @@ def get_document(document_id: int, db: DbDep):
         raise ApiError(404, "Document introuvable.", "DOCUMENT_NOT_FOUND")
 
     return document
+
+
+def _set_published(db: DbDep, document_id: int, published: bool, user_id) -> OfficialDocument:
+    """Publication décidée par un responsable : seuls les documents validés alimentent le RAG
+    (filtre is_validated de app/services/semantic_search.py). Appeler deux fois ne change rien."""
+    document = db.get(OfficialDocument, document_id)
+    if document is None:
+        raise ApiError(404, "Document introuvable.", "DOCUMENT_NOT_FOUND")
+    if document.is_validated != published:
+        document.is_validated = published
+        db.commit()
+        db.refresh(document)
+        log.info("document %s %s par l'utilisateur %s", document.id, "publié" if published else "retiré", user_id)
+    return document
+
+
+@router.post(
+    "/{document_id}/publish",
+    response_model=OfficialDocumentOut,
+    dependencies=[Depends(require_roles(UserRole.admin))],
+    summary="Publier un document : ses passages deviennent consultables par le chat",
+)
+def publish_document(document_id: int, db: DbDep, user: CurrentUser):
+    return _set_published(db, document_id, True, user.id)
+
+
+@router.post(
+    "/{document_id}/unpublish",
+    response_model=OfficialDocumentOut,
+    dependencies=[Depends(require_roles(UserRole.admin))],
+    summary="Retirer un document de la publication : le chat ne le consulte plus",
+)
+def unpublish_document(document_id: int, db: DbDep, user: CurrentUser):
+    return _set_published(db, document_id, False, user.id)
