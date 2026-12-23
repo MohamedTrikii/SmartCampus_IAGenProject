@@ -6,8 +6,23 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1
 const SESSION_KEY = "smartcampus_session_id";
 const TOKEN_KEY = "smartcampus_token";
 
-export type ChatReply = { conversation_id: string; reply: string; language: string };
-export type ChatMessage = { id?: string; role: "user" | "assistant"; content: string; language?: string | null };
+/** Passage d'un document officiel cité [n] dans une réponse du chat (SA-100). */
+export type ChatSource = {
+  ref: number;
+  document_id: string;
+  titre: string;
+  version?: string | null;
+  page?: number | null;
+  section?: string | null;
+};
+export type ChatReply = { conversation_id: string; reply: string; language: string; sources?: ChatSource[] };
+export type ChatMessage = {
+  id?: string;
+  role: "user" | "assistant";
+  content: string;
+  language?: string | null;
+  sources?: ChatSource[];
+};
 export type Conversation = {
   id: string;
   title: string | null;
