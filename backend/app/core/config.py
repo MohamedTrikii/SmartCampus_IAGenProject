@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     rag_min_chunk_chars: int = 100
     # question en tunisien ou Arabizi reformulée en français avant la recherche (SA-58 : hit@5 33 % → 67-75 %)
     rag_query_rewrite: bool = True
+    # chat (SA-100) : extraits officiels cherchés avant l'appel du LLM, car un modèle de 3B n'appelle presque jamais
+    # l'outil search_documents de lui-même ; RAG_PRESEARCH=false = l'agent ne consulte les documents que par l'outil
+    rag_presearch: bool = True
+    rag_tool_excerpt_chars: int = 700  # longueur d'un extrait renvoyé à l'agent
     rag_prompt_max_tokens: int = 6000
     rag_history_turns: int = 4
     rag_llm_temperature: float = 0.1

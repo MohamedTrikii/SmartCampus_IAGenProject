@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
+import { keepSources, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
 
 const SUGGESTIONS = [
@@ -71,8 +72,9 @@ export default function ChatPage() {
     listMessages(id)
       .then((serverMessages) => {
         if (seq !== viewSeq.current) return;
-        setMessages([WELCOME, ...serverMessages]);
-        chatHistory.save(id, serverMessages, cached?.title);
+        const withSources = keepSources(serverMessages, cached?.messages);
+        setMessages([WELCOME, ...withSources]);
+        chatHistory.save(id, withSources, cached?.title);
       })
       .catch((e: Error) => {
         if (seq !== viewSeq.current) return;
@@ -130,7 +132,10 @@ export default function ChatPage() {
     setLoading(true);
     try {
       const res = await sendMessage(message, conversationId);
-      const updated: ChatMessage[] = [...withQuestion, { role: "assistant", content: res.reply, language: res.language }];
+      const updated: ChatMessage[] = [
+        ...withQuestion,
+        { role: "assistant", content: res.reply, language: res.language, sources: res.sources },
+      ];
       setConversationId(res.conversation_id);
       setMessages(updated);
       chatHistory.save(res.conversation_id, withoutWelcome(updated));
@@ -186,6 +191,15 @@ export default function ChatPage() {
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`} dir="auto">
             {m.content}
+            {m.role === "assistant" && m.sources && m.sources.length > 0 && (
+              <ol className="sources" aria-label="Sources officielles">
+                {m.sources.map((s) => (
+                  <li key={s.ref} value={s.ref}>
+                    {sourceLabel(s)}
+                  </li>
+                ))}
+              </ol>
+            )}
             {m.role === "assistant" && m.language && (
               <span className="lang">langue détectée : {LANG_LABELS[m.language] ?? m.language}</span>
             )}

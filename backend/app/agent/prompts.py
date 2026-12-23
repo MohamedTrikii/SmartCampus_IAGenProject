@@ -19,6 +19,12 @@ INTERVIEW_GUIDE = """Interactive interview:
 4. When the interview is complete, present the indicative summary without making any admission or rejection decision."""
 
 
+DOCUMENTS_GUIDE = """Official documents:
+1. For a question about a rule, procedure, required document, date, or condition that is not in the OFFICIAL CONTEXT, use the OFFICIAL DOCUMENTS excerpts if they are given; otherwise call search_documents with a short standalone question in French.
+2. Answer only from the excerpts and cite them with their numbers, for example [1].
+3. If no excerpt answers the question, say so and refer the candidate to the admissions office."""
+
+
 def agent_instructions() -> str:
     """Block added to the system prompt when the agent has tools."""
-    return "TOOL USAGE:\n" + ORIENTATION_GUIDE + "\n\n" + INTERVIEW_GUIDE
+    return "TOOL USAGE:\n" + ORIENTATION_GUIDE + "\n\n" + INTERVIEW_GUIDE + "\n\n" + DOCUMENTS_GUIDE
