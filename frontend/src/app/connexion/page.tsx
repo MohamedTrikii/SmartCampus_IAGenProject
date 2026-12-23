@@ -6,9 +6,11 @@ import { FormEvent, useState } from "react";
 import { login } from "@/lib/api";
 import SocialLogin from "@/components/SocialLogin";
 import { notifyAuthChanged } from "@/lib/useCurrentUser";
+import { useNextPath } from "@/lib/useNextPath";
 
 export default function ConnexionPage() {
   const router = useRouter();
+  const { next, query } = useNextPath();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
@@ -21,7 +23,7 @@ export default function ConnexionPage() {
     try {
       await login(email.trim(), password);
       notifyAuthChanged();
-      router.push("/mon-espace");
+      router.push(next); // page demandée avant la connexion (?next=), sinon Mon espace
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -54,7 +56,7 @@ export default function ConnexionPage() {
         </button>
       </form>
       <p className="muted">
-        Pas encore de compte ? <Link href="/inscription">Créer un compte</Link>
+        Pas encore de compte ? <Link href={`/inscription${query}`}>Créer un compte</Link>
       </p>
     </main>
   );
