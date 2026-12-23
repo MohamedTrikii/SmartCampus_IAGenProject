@@ -355,6 +355,9 @@ def run_retrieval(questions, chunks, model, args, min_chars: int, rewrite: bool,
 
 
 def main() -> None:
+    # avant argparse : l'aide contient des caractères (→) que la console Windows (cp1252) ne sait pas afficher
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--questions", default=str(ROOT / "rag" / "questions.jsonl"))
     parser.add_argument("--chunks", default=str(REPO / "data" / "processed" / "iit_documents_chunked.jsonl"))
@@ -373,8 +376,6 @@ def main() -> None:
                         help="compare 4 variantes (passages courts ignorés ou non × reformulation ou non)")
     args = parser.parse_args()
 
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     questions = load_jsonl(Path(args.questions))
     chunks = load_jsonl(Path(args.chunks))
