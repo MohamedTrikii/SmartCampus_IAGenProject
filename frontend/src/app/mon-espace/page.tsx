@@ -4,16 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Conversation, listConversations } from "@/lib/api";
+import { loginHref } from "@/lib/navigation";
+import { roleLabel } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/useCurrentUser";
-
-const ROLE_LABELS: Record<string, string> = {
-  candidate: "Candidat",
-  academic_iit: "Responsable académique IIT",
-  academic_isb: "Responsable académique ISB",
-  interviewer: "Responsable entretien",
-  direction: "Direction",
-  admin: "Administrateur",
-};
 
 export default function MonEspacePage() {
   const { user, loading } = useCurrentUser();
@@ -22,7 +15,7 @@ export default function MonEspacePage() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/connexion");
+    if (!loading && !user) router.replace(loginHref("/mon-espace"));
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -41,7 +34,7 @@ export default function MonEspacePage() {
         <dt>Email</dt>
         <dd>{user.email}</dd>
         <dt>Rôle</dt>
-        <dd>{ROLE_LABELS[user.role] ?? user.role}</dd>
+        <dd>{roleLabel(user.role)}</dd>
         <dt>Membre depuis</dt>
         <dd>{new Date(user.created_at).toLocaleDateString("fr-FR")}</dd>
       </dl>

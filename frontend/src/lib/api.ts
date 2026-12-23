@@ -96,8 +96,22 @@ async function request<T>(path: string, init: RequestInit = {}, withAuth = false
     if (res.status === 401 && (body.code === "INVALID_TOKEN" || body.code === "NOT_AUTHENTICATED")) auth.clear();
     throw new ApiError(formatError(body, res.status), res.status, body.code);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
+
+/**
+ * Appels génériques pour les nouvelles pages (SA-100) : chemin relatif à /api/v1, jeton envoyé si connecté.
+ * Exemple : `api.get<Program[]>("/programs")`, `api.post<Application>("/applications", { ... })`.
+ */
+export const api = {
+  get: <T>(path: string) => request<T>(path, {}, true),
+  post: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, true),
+  put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }, true),
+  patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }, true),
+  delete: <T = void>(path: string) => request<T>(path, { method: "DELETE" }, true),
+};
 
 // --- session visiteur ----------------------------------------------------------
 function storedSession(): string | null {
