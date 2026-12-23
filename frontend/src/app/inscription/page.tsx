@@ -6,9 +6,11 @@ import { FormEvent, useState } from "react";
 import { login, register } from "@/lib/api";
 import SocialLogin from "@/components/SocialLogin";
 import { notifyAuthChanged } from "@/lib/useCurrentUser";
+import { useNextPath } from "@/lib/useNextPath";
 
 export default function InscriptionPage() {
   const router = useRouter();
+  const { next, query } = useNextPath();
   const [form, setForm] = useState({ fullName: "", email: "", password: "", confirm: "" });
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -26,7 +28,7 @@ export default function InscriptionPage() {
       await register(form.fullName.trim(), form.email.trim(), form.password);
       await login(form.email.trim(), form.password);
       notifyAuthChanged();
-      router.push("/mon-espace");
+      router.push(next);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -69,7 +71,7 @@ export default function InscriptionPage() {
         </button>
       </form>
       <p className="muted">
-        Déjà inscrit ? <Link href="/connexion">Se connecter</Link>
+        Déjà inscrit ? <Link href={`/connexion${query}`}>Se connecter</Link>
       </p>
     </main>
   );
