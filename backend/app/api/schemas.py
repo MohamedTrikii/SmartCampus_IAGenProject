@@ -27,7 +27,9 @@ class RegisterIn(BaseModel):
 
 class UserOut(ORM):
     id: uuid.UUID
-    email: EmailStr
+    # adresse déjà validée à l'inscription : pas de nouvelle validation en sortie, sinon le compte de démo
+    # admin@smartcampus.local (domaine réservé « .local ») ne peut plus lire son profil (erreur 500)
+    email: str
     full_name: str
     role: UserRole
     created_at: datetime
