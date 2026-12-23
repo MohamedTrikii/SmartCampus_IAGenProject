@@ -151,6 +151,65 @@ def test_document_routes_are_reserved_to_admin(client, storage):
     assert refused.status_code == 403
 
 
+# ---------------------------------------------------------------------------- SA-93 : publication
+
+
+def upload(client, headers, title: str) -> int:
+    created = client.post(
+        API, files={"file": (f"{title}.pdf", make_pdf([title]), "application/pdf")},
+        data={"title": title, "doc_type": "reglement"}, headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["id"]
+
+
+def test_admin_publishes_and_unpublishes_a_document(client, storage):
+    admin = login(client, *ADMIN)
+    document_id = upload(client, admin, "Calendrier des inscriptions")
+
+    published = client.post(f"{API}/{document_id}/publish", headers=admin)
+    assert published.status_code == 200, published.text
+    assert published.json()["is_validated"] is True
+    # relu par une nouvelle requête (nouvelle session) : la publication est bien enregistrée
+    assert client.get(f"{API}/{document_id}", headers=admin).json()["is_validated"] is True
+
+    again = client.post(f"{API}/{document_id}/publish", headers=admin)  # deux fois : aucun effet
+    assert again.status_code == 200
+    assert again.json()["is_validated"] is True
+
+    withdrawn = client.post(f"{API}/{document_id}/unpublish", headers=admin)
+    assert withdrawn.status_code == 200
+    assert withdrawn.json()["is_validated"] is False
+    assert client.get(f"{API}/{document_id}", headers=admin).json()["is_validated"] is False
+
+    for action in ("publish", "unpublish"):
+        missing = client.post(f"{API}/999999/{action}", headers=admin)
+        assert missing.status_code == 404
+        assert missing.json()["code"] == "DOCUMENT_NOT_FOUND"
+
+
+def test_list_filters_documents_waiting_for_publication(client, storage):
+    admin = login(client, *ADMIN)
+    waiting = upload(client, admin, "Guide du candidat")
+    published = upload(client, admin, "Règlement des examens")
+    client.post(f"{API}/{published}/publish", headers=admin)
+
+    assert [d["id"] for d in client.get(API, params={"is_validated": False}, headers=admin).json()] == [waiting]
+    assert [d["id"] for d in client.get(API, params={"is_validated": True}, headers=admin).json()] == [published]
+    assert {d["id"] for d in client.get(API, headers=admin).json()} == {waiting, published}
+
+
+def test_publication_is_reserved_to_admin(client, storage):
+    admin = login(client, *ADMIN)
+    document_id = upload(client, admin, "Procédure de préinscription")
+    assert client.post(f"{API}/{document_id}/publish").status_code == 401
+    register(client, "pub-candidat@test.tn")
+    candidate = login(client, "pub-candidat@test.tn", "motdepasse1")
+    for action in ("publish", "unpublish"):
+        assert client.post(f"{API}/{document_id}/{action}", headers=candidate).status_code == 403
+    assert client.get(f"{API}/{document_id}", headers=admin).json()["is_validated"] is False
+
+
 # ---------------------------------------------------------------------------- SA-48 : changements
 
 
