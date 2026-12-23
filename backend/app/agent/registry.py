@@ -54,6 +54,8 @@ class ToolContext:
     session: VisitorSession | None = None
     conversation: Conversation | None = None  # mémoire longue : conversation.memory (profil, SA-66)
     llm: Any = None
+    # passages documentaires consultés pendant ce tour (outil search_documents, SA-100) : [(numéro, passage)]
+    sources: list = field(default_factory=list)
 
     @property
     def role(self) -> str:

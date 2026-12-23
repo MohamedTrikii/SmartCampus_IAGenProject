@@ -12,6 +12,7 @@ Qui voit quoi :
 - session rattachée à un compte SANS son JWT    → 401 (après déconnexion, le poste ne montre plus l'historique).
 """
 import logging
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -26,12 +27,14 @@ from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
 from app.agent.security import PENDING_KEY, new_pending, resolve_pending
 from app.agent.tools import REGISTRY
+from app.agent.tools.documents import presearch_block
 from app.api.deps import CurrentUser, DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
 from app.api.routes_rules import active_rules
 from app.api.schemas import (
     ChatIn,
     ChatOut,
+    ChatSourceOut,
     ConversationOut,
     MessageOut,
     RagAskIn,
@@ -197,6 +200,32 @@ def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: 
         raise _llm_down(db, exc)
 
 
+def cited_sources(reply: str, consulted: list) -> tuple[str, list[ChatSourceOut] | None]:
+    """Sources documentaires réellement citées [n] dans la réponse du chat (SA-100).
+
+    Un numéro qui ne correspond à aucun passage consulté est retiré du texte : le modèle ne peut pas inventer une
+    référence. Sans passage consulté pendant ce tour, la réponse est laissée telle quelle."""
+    if not consulted:
+        return reply, None
+    by_ref = dict(consulted)
+    cited: list[int] = []
+
+    def check(match: re.Match[str]) -> str:
+        ref = int(match.group(1))
+        if ref in by_ref:
+            if ref not in cited:
+                cited.append(ref)
+            return match.group(0)
+        log.warning("référence documentaire inventée par le modèle : retirée")
+        return ""
+
+    cleaned = re.sub(r" ?\[(\d+)\]", check, reply).strip()
+    sources = [ChatSourceOut(ref=ref, document_id=by_ref[ref].document_id, titre=by_ref[ref].title,
+                             version=by_ref[ref].version, page=by_ref[ref].page, section=by_ref[ref].section)
+               for ref in sorted(cited)]
+    return cleaned, sources or None
+
+
 def get_semantic_search(db: DbDep) -> SemanticSearchService:
     return SemanticSearchService(db)
 
@@ -270,7 +299,7 @@ def ask_with_rag(
                      has_reliable_answer=result.has_reliable_answer)
 
 
-@router.post("/messages", response_model=ChatOut)
+@router.post("/messages", response_model=ChatOut, response_model_exclude_none=True)
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
     llm: Annotated[LLMClient, Depends(get_llm)],
@@ -296,13 +325,16 @@ def send_message(
     with_tools = bool(executor.schemas())
 
     action_note = _pending_action_note(conversation, executor, payload.message)
-    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db),
-                    agent_instructions() if with_tools else "", action_note, LANG_HINT[language]]
     history_messages = [{"role": m.role.value, "content": m.content} for m in history]
+    # extraits des documents officiels cherchés avant la réponse (SA-100) ; vide si rien ne correspond
+    documents_part = presearch_block(context, payload.message, llm) if with_tools else ""
+    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db), documents_part,
+                    agent_instructions() if with_tools else "", action_note, LANG_HINT[language]]
     result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
                      executor, with_tools)
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
+    reply, sources = cited_sources(result.reply, context.sources)
     if result.pending_action:
         # action en attente de l'accord du candidat : exécutée seulement s'il confirme au prochain message
         conversation.memory = {**(conversation.memory or {}), PENDING_KEY: new_pending(**result.pending_action)}
@@ -313,14 +345,14 @@ def send_message(
         Message(
             conversation_id=conversation.id,
             role=MessageRole.assistant,
-            content=result.reply,
+            content=reply,
             language=language,
             model=result.model,
             latency_ms=result.latency_ms,
         )
     )
     db.commit()
-    return ChatOut(conversation_id=conversation.id, reply=result.reply, language=language)
+    return ChatOut(conversation_id=conversation.id, reply=reply, language=language, sources=sources)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

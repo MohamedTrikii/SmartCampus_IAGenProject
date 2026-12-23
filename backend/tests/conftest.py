@@ -5,6 +5,7 @@ os.environ["LLM_PROVIDER"] = "fake"
 os.environ["ADMIN_EMAIL"] = "admin@smartcampus.local"
 os.environ["ADMIN_PASSWORD"] = "Admin123!"
 os.environ["SYNC_REQUEST_DELAY_S"] = "0"
+os.environ["RAG_PRESEARCH"] = "false"  # activée test par test : jamais de modèle E5 chargé en test
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

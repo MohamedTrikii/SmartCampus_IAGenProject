@@ -105,10 +105,23 @@ class ChatIn(BaseModel):
     conversation_id: uuid.UUID | None = None
 
 
+class ChatSourceOut(BaseModel):
+    """Passage d'un document officiel cité dans la réponse du chat (numéro [n] du texte)."""
+
+    ref: int
+    document_id: str
+    titre: str
+    version: str | None = None
+    page: int | None = None
+    section: str | None = None
+
+
 class ChatOut(BaseModel):
     conversation_id: uuid.UUID
     reply: str
     language: str
+    # présent seulement si la réponse cite des documents officiels (SA-100) : contrat inchangé sinon
+    sources: list[ChatSourceOut] | None = None
 
 
 class RagAskIn(BaseModel):
