@@ -163,6 +163,17 @@ propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
 
 La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
 
+### Rendez-vous (SA-75, SA-100)
+Un candidat dont le dossier est `prete_entretien` choisit un créneau libre. La réservation passe le dossier en
+`entretien_planifie` par `workflow.py` et bloque le créneau. Les créneaux sont créés par les responsables
+d'entretien (route de création à venir). Le candidat ne voit pas qui fera l'entretien.
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| GET | `/availability-slots?limit=50` | 🔒 connecté | créneaux libres et à venir, du plus proche au plus lointain : `[{"id","starts_at","ends_at","location"}]` · `limit` de 1 à 200 (422 sinon) |
+| GET | `/appointments` | 🔒 `candidate` | rendez-vous de tous ses dossiers, ordre chronologique : `[{"id","application_id","slot_id","starts_at","ends_at","location","status"}]` (`en_attente`, `confirme`, `reporte`, `annule`, `termine`) |
+| POST | `/appointments` | 🔒 `candidate` | `{"application_id","slot_id"}` → `201` rendez-vous `en_attente` · 400 `APPOINTMENT_BOOKING_REJECTED` (dossier introuvable ou d'un autre candidat, pas `prete_entretien`, rendez-vous déjà actif, créneau introuvable, réservé ou passé) |
+
 ### Documents officiels (SA-41, SA-42)
 PDF officiels (règlements, calendriers, brochures) qui alimentent le corpus RAG. Fichiers rangés dans
 `DOCUMENTS_DIR` (défaut `documents/`, volume Docker `official_documents_files` sur `/documents`), fiche dans
@@ -237,7 +248,7 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /applications/{ref}/status` | Traitement de la préinscription par le responsable (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
-| `GET/POST /availability-slots`, `POST /appointments`, `PATCH /appointments/{id}` | Rendez-vous |
+| `POST /availability-slots`, `PATCH /appointments/{id}` | Rendez-vous (création des créneaux, report, annulation) |
 | `POST /interviews/{id}/decision` | Entretien et décision |
 | `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |

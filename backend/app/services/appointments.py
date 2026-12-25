@@ -14,6 +14,43 @@ from app.db.models_workflow import (
 from app.domain.workflow import CANDIDAT, change_status
 
 
+SLOTS_MAX_LIMIT = 200
+
+
+def list_available_slots(
+    db: Session,
+    *,
+    limit: int = 50,
+    now: datetime | None = None,
+) -> list[AvailabilitySlot]:
+    """Créneaux encore libres et à venir, du plus proche au plus lointain."""
+    now = now or datetime.now(timezone.utc)
+    limit = max(1, min(limit, SLOTS_MAX_LIMIT))
+    return list(
+        db.scalars(
+            select(AvailabilitySlot)
+            .where(
+                AvailabilitySlot.is_booked.is_(False),
+                AvailabilitySlot.starts_at > now,
+            )
+            .order_by(AvailabilitySlot.starts_at, AvailabilitySlot.id)
+            .limit(limit)
+        )
+    )
+
+
+def list_candidate_appointments(db: Session, *, candidate_id: UUID) -> list[Appointment]:
+    """Rendez-vous de tous les dossiers du candidat, dans l'ordre chronologique."""
+    return list(
+        db.scalars(
+            select(Appointment)
+            .join(Application, Appointment.application_id == Application.id)
+            .where(Application.candidate_id == candidate_id)
+            .order_by(Appointment.starts_at, Appointment.created_at)
+        )
+    )
+
+
 def book_appointment(
     db: Session,
     *,
