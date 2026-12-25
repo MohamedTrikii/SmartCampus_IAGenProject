@@ -124,6 +124,9 @@ class ChatOut(BaseModel):
     language: str
     # présent seulement si la réponse cite des documents officiels (SA-100) : contrat inchangé sinon
     sources: list[ChatSourceOut] | None = None
+    # connexion progressive (SA-84) : démarche qui demande un compte (preinscription, rendez_vous, entretien,
+    # suivi), présente seulement pour un visiteur sans compte qui veut la commencer : contrat inchangé sinon
+    login_required: str | None = None
 
 
 class RagAskIn(BaseModel):

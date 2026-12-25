@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
 import { keepSources, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
+import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
+import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const SUGGESTIONS = [
   "Quelle est la différence entre la Prépa et la Licence ?", // français
@@ -40,6 +43,9 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  // démarche commencée avant la connexion (SA-84) : proposée à la reprise de la conversation
+  const [resume, setResume] = useState<PendingResume | null>(null);
+  const { user, loading: userLoading } = useCurrentUser();
   const endRef = useRef<HTMLDivElement>(null);
   // incrémenté à chaque changement de discussion : une réponse serveur arrivée trop tard est ignorée
   const viewSeq = useRef(0);
@@ -102,6 +108,12 @@ export default function ChatPage() {
   }, [openConversation, refreshHistory]);
 
   useEffect(() => {
+    // retour de la connexion ou de l'inscription sur /?c=<id> : la démarche commencée est proposée (SA-84)
+    if (userLoading) return;
+    setResume(user && conversationId ? pendingResume.peek(conversationId) : null);
+  }, [user, userLoading, conversationId]);
+
+  useEffect(() => {
     // accolades obligatoires : scrollIntoView renvoie une Promise dans les Chrome récents,
     // et un useEffect ne doit rien renvoyer d'autre qu'une fonction de nettoyage
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -123,6 +135,8 @@ export default function ChatPage() {
     if (!message || loading) return;
     setError(undefined);
     setNotice(undefined);
+    setResume(null);
+    pendingResume.clear();
     setInput("");
     const base = localOnly ? [WELCOME] : messages; // l'ancienne discussion reste dans l'historique
     setLocalOnly(false);
@@ -134,7 +148,13 @@ export default function ChatPage() {
       const res = await sendMessage(message, conversationId);
       const updated: ChatMessage[] = [
         ...withQuestion,
-        { role: "assistant", content: res.reply, language: res.language, sources: res.sources },
+        {
+          role: "assistant",
+          content: res.reply,
+          language: res.language,
+          sources: res.sources,
+          ...(res.login_required ? { loginRequired: res.login_required } : {}),
+        },
       ];
       setConversationId(res.conversation_id);
       setMessages(updated);
@@ -200,6 +220,13 @@ export default function ChatPage() {
                 ))}
               </ol>
             )}
+            {m.role === "assistant" && m.loginRequired && !user && !userLoading && conversationId && (
+              <AccountPrompt
+                demarche={m.loginRequired}
+                conversationId={conversationId}
+                question={previousQuestion(messages, i)}
+              />
+            )}
             {m.role === "assistant" && m.language && (
               <span className="lang">langue détectée : {LANG_LABELS[m.language] ?? m.language}</span>
             )}
@@ -219,6 +246,19 @@ export default function ChatPage() {
         </div>
       )}
 
+      {resume && (
+        <div className="resume" role="status">
+          <span>Tu es connecté(e) : la discussion continue ici, ton historique est gardé dans ton compte.</span>
+          <div className="resume-actions">
+            <button type="button" className="btn" onClick={() => submit(resume.message)} disabled={loading} dir="auto">
+              Reprendre : « {resume.message} »
+            </button>
+            <button type="button" className="link" onClick={() => { pendingResume.clear(); setResume(null); }}>
+              Plus tard
+            </button>
+          </div>
+        </div>
+      )}
       {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
 
@@ -235,5 +275,35 @@ export default function ChatPage() {
         </button>
       </form>
     </main>
+  );
+}
+
+/** Message du candidat auquel répond la bulle `index` (à reprendre après la connexion). */
+function previousQuestion(messages: ChatMessage[], index: number): string {
+  for (let i = index - 1; i >= 0; i--) if (messages[i].role === "user") return messages[i].content;
+  return "";
+}
+
+/**
+ * Connexion progressive (SA-84) : la démarche demande un compte ; la conversation est gardée et reprend ici
+ * après la connexion ou l'inscription (le backend la rattache au compte).
+ */
+function AccountPrompt({ demarche, conversationId, question }: { demarche: string; conversationId: string; question: string }) {
+  const links = accountLinks(conversationId);
+  const remember = () => pendingResume.save({ conversationId, message: question, demarche });
+  return (
+    <div className="account-prompt" dir="ltr">
+      <p>
+        Pour {demarcheLabel(demarche)}, il faut un compte candidat. Ta discussion est gardée et reprendra ici.
+      </p>
+      <div className="account-actions">
+        <Link href={links.login} className="btn" onClick={remember}>
+          Se connecter
+        </Link>
+        <Link href={links.register} onClick={remember}>
+          Créer un compte
+        </Link>
+      </div>
+    </div>
   );
 }
