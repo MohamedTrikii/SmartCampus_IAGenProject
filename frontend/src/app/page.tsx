@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
-import { keepSources, sourceLabel } from "@/lib/answer";
+import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
 import { ChatErrorInfo, MESSAGE_MAX_LENGTH, describeChatError } from "@/lib/chatErrors";
 import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
@@ -51,6 +51,8 @@ export default function ChatPage() {
   const { user, loading: userLoading } = useCurrentUser();
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // relance l'affichage quand une action proposée expire (les boutons disparaissent d'eux-mêmes)
+  const [, setClock] = useState(0);
   // incrémenté à chaque changement de discussion : une réponse serveur arrivée trop tard est ignorée
   const viewSeq = useRef(0);
 
@@ -113,6 +115,15 @@ export default function ChatPage() {
   }, [openConversation, refreshHistory]);
 
   useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last?.pendingAction) return;
+    const delay = Date.parse(last.pendingAction.expiresAt) - Date.now();
+    if (!(delay > 0)) return;
+    const timer = window.setTimeout(() => setClock((c) => c + 1), Math.min(delay + 500, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [messages]);
+
+  useEffect(() => {
     // retour de la connexion ou de l'inscription sur /?c=<id> : la démarche commencée est proposée (SA-84)
     if (userLoading) return;
     setResume(user && conversationId ? pendingResume.peek(conversationId) : null);
@@ -161,6 +172,9 @@ export default function ChatPage() {
           language: res.language,
           sources: res.sources,
           ...(res.login_required ? { loginRequired: res.login_required } : {}),
+          ...(res.pending_action
+            ? { pendingAction: { name: res.pending_action.name, expiresAt: res.pending_action.expires_at } }
+            : {}),
         },
       ];
       setConversationId(res.conversation_id);
@@ -242,6 +256,20 @@ export default function ChatPage() {
                 conversationId={conversationId}
                 question={previousQuestion(messages, i)}
               />
+            )}
+            {actionState(messages, i) === "actionable" && !loading && !failed && (
+              <div className="confirm-actions" dir="ltr">
+                <button type="button" className="btn" onClick={() => submit(CONFIRM_WORD)}>
+                  Confirmer
+                </button>
+                <button type="button" className="btn secondary" onClick={() => submit(CANCEL_WORD)}>
+                  Annuler
+                </button>
+                <span className="muted">ou réponds « oui » / « non »</span>
+              </div>
+            )}
+            {actionState(messages, i) === "expired" && (
+              <span className="lang">Proposition expirée : redemande-la si tu la veux toujours.</span>
             )}
             {m.role === "assistant" && m.language && (
               <span className="lang">langue détectée : {LANG_LABELS[m.language] ?? m.language}</span>

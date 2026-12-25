@@ -195,3 +195,37 @@ def test_tool_calls_endpoint(client, session_id, db):
         == 403
     rows = client.get(f"{API}/agent/tool-calls", params={"status": "executed"}, headers=login(client, *ADMIN)).json()
     assert rows[0]["tool"] == "list_institutions" and rows[0]["role"] == "visitor" and rows[0]["kind"] == "read"
+
+
+# --- boutons Confirmer / Annuler de l'interface (SA-83) ------------------------------------------------------
+def test_proposed_action_is_announced_to_the_interface(client, session_id, booking):
+    llm = ScriptedLLM(LLMResult("", "qwen", 1, [ToolCall("c1", "demo_booking", {"slot": "lundi 10h"})]))
+    before = datetime.now(timezone.utc)
+    reply = chat(client, session_id, llm, "réserve-moi lundi 10h")
+    assert reply["reply"] == "Je réserve le lundi 10h : tu confirmes ?"
+    assert reply["pending_action"]["name"] == "demo_booking"
+    expires = datetime.fromisoformat(reply["pending_action"]["expires_at"])
+    expires = expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)
+    assert timedelta(minutes=9) < expires - before <= timedelta(minutes=11)
+
+    # réponse ordinaire : pas de champ (contrat inchangé)
+    other = chat(client, session_id, ScriptedLLM(LLMResult("La prépa dure 2 ans.", "qwen", 1)), "et la prépa ?",
+                 reply["conversation_id"])
+    assert "pending_action" not in other
+
+
+@pytest.mark.parametrize("label, expected", [("Confirmer", "yes"), ("Annuler", "no")])
+def test_button_labels_are_understood_by_the_backend(label, expected):
+    # les boutons envoient ces mots : la décision passe par le même contrôle qu'un « oui » / « non » tapé
+    assert classify_reply(label) == expected
+
+
+def test_confirm_button_executes_and_cancel_button_does_not(client, session_id, db, booking):
+    cid = propose(client, session_id)
+    chat(client, session_id, ScriptedLLM(LLMResult("Rien de réservé.", "qwen", 1)), "Annuler", cid)
+    assert booking == [] and journal(db)[-1] == ("demo_booking", "cancelled")
+
+    cid = propose(client, session_id)
+    chat(client, session_id, ScriptedLLM(LLMResult("C'est réservé.", "qwen", 1)), "Confirmer", cid)
+    assert booking == [("visitor", "lundi 10h")]
+    assert journal(db)[-1] == ("demo_booking", "confirmed")

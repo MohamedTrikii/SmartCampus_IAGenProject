@@ -118,6 +118,11 @@ class ChatSourceOut(BaseModel):
     section: str | None = None
 
 
+class ChatPendingActionOut(BaseModel):
+    name: str  # outil, ex. create_application_draft
+    expires_at: datetime  # au-delà, le backend ne l'exécute plus (PENDING_MINUTES)
+
+
 class ChatOut(BaseModel):
     conversation_id: uuid.UUID
     reply: str
@@ -127,6 +132,9 @@ class ChatOut(BaseModel):
     # connexion progressive (SA-84) : démarche qui demande un compte (preinscription, rendez_vous, entretien,
     # suivi), présente seulement pour un visiteur sans compte qui veut la commencer : contrat inchangé sinon
     login_required: str | None = None
+    # action proposée par l'agent, en attente de la confirmation du candidat (SA-63, boutons SA-83) : la réponse
+    # est la question de confirmation ; présente seulement dans ce cas, contrat inchangé sinon
+    pending_action: ChatPendingActionOut | None = None
 
 
 class RagAskIn(BaseModel):
