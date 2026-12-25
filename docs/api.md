@@ -176,6 +176,7 @@ SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter u
 | GET | `/rag/documents/{id}` | 🔒 `admin` | fiche · 404 `DOCUMENT_NOT_FOUND` |
 | POST | `/rag/documents/{id}/publish` | 🔒 `admin` | publie le document : ses passages deviennent consultables par le chat (RAG) → fiche avec `is_validated: true` · 404 `DOCUMENT_NOT_FOUND` |
 | POST | `/rag/documents/{id}/unpublish` | 🔒 `admin` | retire le document : le chat ne le consulte plus → fiche avec `is_validated: false` · 404 |
+| GET | `/rag/status` | 🔒 `admin` | état de la base vectorielle (SA-94), lecture seule : `corpus`, `embedding_model` ; `chunks` `{total, searchable, other_model, orphan}` (`searchable` = consultables par le chat, mêmes règles que la recherche ; `other_model` = autre modèle d'embedding, à réindexer ; `orphan` = sans document) ; `documents` `{total, published, indexed, unreachable}` ; `last_indexed_at`, `last_document_change_at` ; `to_index` `{total, items: [{id, title, reason}]}` : documents publiés `jamais_indexe` ou `modifie_depuis_indexation` (50 au plus) |
 
 ### Règles métier (SA-83)
 Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
