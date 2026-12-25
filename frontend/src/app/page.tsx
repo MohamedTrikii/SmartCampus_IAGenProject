@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
 import { keepSources, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
+import { ChatErrorInfo, MESSAGE_MAX_LENGTH, describeChatError } from "@/lib/chatErrors";
 import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
@@ -43,10 +44,13 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  // message non envoyé (LLM indisponible, serveur injoignable…) : gardé à l'écran pour « Réessayer » (SA-83)
+  const [failed, setFailed] = useState<(ChatErrorInfo & { text: string }) | null>(null);
   // démarche commencée avant la connexion (SA-84) : proposée à la reprise de la conversation
   const [resume, setResume] = useState<PendingResume | null>(null);
   const { user, loading: userLoading } = useCurrentUser();
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // incrémenté à chaque changement de discussion : une réponse serveur arrivée trop tard est ignorée
   const viewSeq = useRef(0);
 
@@ -67,6 +71,7 @@ export default function ChatPage() {
 
   const openConversation = useCallback((id: string) => {
     const seq = ++viewSeq.current;
+    setFailed(null);
     setError(undefined);
     setNotice(undefined);
     setLocalOnly(false);
@@ -117,7 +122,7 @@ export default function ChatPage() {
     // accolades obligatoires : scrollIntoView renvoie une Promise dans les Chrome récents,
     // et un useEffect ne doit rien renvoyer d'autre qu'une fonction de nettoyage
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, failed]);
 
   function newConversation() {
     viewSeq.current++;
@@ -125,6 +130,7 @@ export default function ChatPage() {
     setMessages([WELCOME]);
     setConversationId(undefined);
     setLocalOnly(false);
+    setFailed(null);
     setError(undefined);
     setNotice(undefined);
     window.history.replaceState(null, "", "/");
@@ -134,6 +140,7 @@ export default function ChatPage() {
     const message = text.trim();
     if (!message || loading) return;
     setError(undefined);
+    setFailed(null);
     setNotice(undefined);
     setResume(null);
     pendingResume.clear();
@@ -162,10 +169,19 @@ export default function ChatPage() {
       window.history.replaceState(null, "", `/?c=${res.conversation_id}`);
       refreshHistory();
     } catch (e) {
-      setError((e as Error).message);
+      // la question reste affichée, marquée « non envoyé », sans être ajoutée à l'historique
+      setMessages(base);
+      setFailed({ text: message, ...describeChatError(e) });
     } finally {
       setLoading(false);
     }
+  }
+
+  function editFailed() {
+    if (!failed) return;
+    setInput(failed.text);
+    setFailed(null);
+    inputRef.current?.focus();
   }
 
   const onSubmit = (e: FormEvent) => {
@@ -232,7 +248,19 @@ export default function ChatPage() {
             )}
           </div>
         ))}
-        {loading && <div className="bubble assistant typing">…</div>}
+        {failed && (
+          <div className="bubble user failed" dir="auto">
+            {failed.text}
+            <span className="lang">non envoyé</span>
+          </div>
+        )}
+        {loading && (
+          <div className="bubble assistant typing" aria-label="L'assistant écrit">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
         <div ref={endRef} />
       </section>
 
@@ -261,19 +289,43 @@ export default function ChatPage() {
       )}
       {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
+      {failed && (
+        <div className="send-error" role="alert">
+          <span>{failed.message}</span>
+          <div className="send-error-actions">
+            {failed.retryable && (
+              <button type="button" className="btn" onClick={() => submit(failed.text)} disabled={loading}>
+                Réessayer
+              </button>
+            )}
+            <button type="button" className="link" onClick={editFailed}>
+              Modifier le message
+            </button>
+          </div>
+        </div>
+      )}
 
-      <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit} className="chat-form">
         <input
+          ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Écris ton message…"
           dir="auto"
           aria-label="Message"
+          maxLength={MESSAGE_MAX_LENGTH}
+          enterKeyHint="send"
+          autoComplete="off"
         />
         <button type="submit" disabled={loading || !input.trim()}>
           Envoyer
         </button>
       </form>
+      {input.length > MESSAGE_MAX_LENGTH - 500 && (
+        <p className="muted counter">
+          {input.length} / {MESSAGE_MAX_LENGTH} caractères
+        </p>
+      )}
     </main>
   );
 }
