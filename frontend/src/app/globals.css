@@ -120,3 +120,34 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .account-actions .btn, .resume-actions .btn { padding: 6px 14px; font-size: 0.9rem; }
 .resume { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: #dcfce7; border-radius: 10px; }
 .resume .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- finition du chat : erreurs d'envoi, écriture, mobile (SA-83) --- */
+.bubble.user.failed { background: #fee2e2; color: #7f1d1d; border: 1px dashed #b91c1c; }
+.bubble.user.failed .lang { color: #b91c1c; }
+.send-error { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 10px 14px; background: #fef2f2; border-radius: 10px; color: #7f1d1d; }
+.send-error-actions { display: flex; gap: 14px; align-items: center; }
+.send-error-actions .btn { padding: 6px 14px; font-size: 0.9rem; }
+.counter { margin: -6px 0 0; text-align: end; font-size: 0.8rem; }
+.typing { display: inline-flex; gap: 4px; align-items: center; }
+.typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: typing 1.2s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing { 0%, 60%, 100% { opacity: 0.3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; } }
+
+/* le chat occupe exactement la hauteur visible, quelle que soit la hauteur du menu (sur deux lignes en mobile) */
+@supports selector(:has(*)) {
+  body:has(> main.chat) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  body:has(> main.chat) .chat { flex: 1; min-height: 0; height: auto; width: 100%; }
+}
+@media (max-width: 600px) {
+  .chat { padding: 8px; gap: 8px; }
+  .chat header p { display: none; }
+  .messages { padding: 8px; }
+  .suggestions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .suggestions button { flex: none; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-bar { flex-wrap: wrap; }
+  .chat-form input { padding: 10px; font-size: 16px; } /* 16 px : iOS ne zoome pas sur le champ */
+  .chat-form button { padding: 0 14px; }
+  .history li button { font-size: 0.9rem; }
+}
