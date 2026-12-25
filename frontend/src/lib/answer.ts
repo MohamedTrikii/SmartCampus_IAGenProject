@@ -11,14 +11,34 @@ export function sourceLabel(source: ChatSource): string {
 }
 
 /**
- * Le serveur ne garde pas les sources avec les messages : en rouvrant une discussion, on reprend celles gardées
- * sur cet appareil pour le même message (même rang, même rôle, même texte).
+ * Le serveur ne garde ni les sources (SA-100) ni la démarche qui demandait un compte (SA-84) avec les messages :
+ * en rouvrant une discussion, on reprend celles gardées sur cet appareil pour le même message (même rang, même
+ * rôle, même texte).
  */
 export function keepSources(server: ChatMessage[], cached: ChatMessage[] | undefined): ChatMessage[] {
   if (!cached?.length) return server;
   return server.map((m, i) => {
     const local = cached[i];
-    if (m.sources || !local?.sources?.length) return m;
-    return local.role === m.role && local.content === m.content ? { ...m, sources: local.sources } : m;
+    if (!local || local.role !== m.role || local.content !== m.content) return m;
+    const kept = { ...m };
+    if (!m.sources && local.sources?.length) kept.sources = local.sources;
+    if (!m.loginRequired && local.loginRequired) kept.loginRequired = local.loginRequired;
+    if (!m.pendingAction && local.pendingAction) kept.pendingAction = local.pendingAction;
+    return kept;
   });
+}
+
+/** Mots envoyés par les boutons : le backend les reconnaît comme un « oui » / « non » (app/agent/security.py). */
+export const CONFIRM_WORD = "Confirmer";
+export const CANCEL_WORD = "Annuler";
+
+/**
+ * Boutons Confirmer / Annuler (SA-83) : seulement sous la DERNIÈRE réponse, si elle propose une action encore
+ * valable. Après un autre message, le backend a déjà abandonné l'action : plus de boutons.
+ */
+export function actionState(messages: ChatMessage[], index: number, now = Date.now()): "actionable" | "expired" | null {
+  const message = messages[index];
+  if (message?.role !== "assistant" || !message.pendingAction || index !== messages.length - 1) return null;
+  const expires = Date.parse(message.pendingAction.expiresAt);
+  return Number.isFinite(expires) && now < expires ? "actionable" : "expired";
 }

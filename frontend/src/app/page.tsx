@@ -1,9 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
-import { keepSources, sourceLabel } from "@/lib/answer";
+import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
+import { ChatErrorInfo, MESSAGE_MAX_LENGTH, describeChatError } from "@/lib/chatErrors";
+import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
+import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const SUGGESTIONS = [
   "Quelle est la différence entre la Prépa et la Licence ?", // français
@@ -40,7 +44,15 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  // message non envoyé (LLM indisponible, serveur injoignable…) : gardé à l'écran pour « Réessayer » (SA-83)
+  const [failed, setFailed] = useState<(ChatErrorInfo & { text: string }) | null>(null);
+  // démarche commencée avant la connexion (SA-84) : proposée à la reprise de la conversation
+  const [resume, setResume] = useState<PendingResume | null>(null);
+  const { user, loading: userLoading } = useCurrentUser();
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // relance l'affichage quand une action proposée expire (les boutons disparaissent d'eux-mêmes)
+  const [, setClock] = useState(0);
   // incrémenté à chaque changement de discussion : une réponse serveur arrivée trop tard est ignorée
   const viewSeq = useRef(0);
 
@@ -61,6 +73,7 @@ export default function ChatPage() {
 
   const openConversation = useCallback((id: string) => {
     const seq = ++viewSeq.current;
+    setFailed(null);
     setError(undefined);
     setNotice(undefined);
     setLocalOnly(false);
@@ -102,10 +115,25 @@ export default function ChatPage() {
   }, [openConversation, refreshHistory]);
 
   useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last?.pendingAction) return;
+    const delay = Date.parse(last.pendingAction.expiresAt) - Date.now();
+    if (!(delay > 0)) return;
+    const timer = window.setTimeout(() => setClock((c) => c + 1), Math.min(delay + 500, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [messages]);
+
+  useEffect(() => {
+    // retour de la connexion ou de l'inscription sur /?c=<id> : la démarche commencée est proposée (SA-84)
+    if (userLoading) return;
+    setResume(user && conversationId ? pendingResume.peek(conversationId) : null);
+  }, [user, userLoading, conversationId]);
+
+  useEffect(() => {
     // accolades obligatoires : scrollIntoView renvoie une Promise dans les Chrome récents,
     // et un useEffect ne doit rien renvoyer d'autre qu'une fonction de nettoyage
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, failed]);
 
   function newConversation() {
     viewSeq.current++;
@@ -113,6 +141,7 @@ export default function ChatPage() {
     setMessages([WELCOME]);
     setConversationId(undefined);
     setLocalOnly(false);
+    setFailed(null);
     setError(undefined);
     setNotice(undefined);
     window.history.replaceState(null, "", "/");
@@ -122,7 +151,10 @@ export default function ChatPage() {
     const message = text.trim();
     if (!message || loading) return;
     setError(undefined);
+    setFailed(null);
     setNotice(undefined);
+    setResume(null);
+    pendingResume.clear();
     setInput("");
     const base = localOnly ? [WELCOME] : messages; // l'ancienne discussion reste dans l'historique
     setLocalOnly(false);
@@ -134,7 +166,16 @@ export default function ChatPage() {
       const res = await sendMessage(message, conversationId);
       const updated: ChatMessage[] = [
         ...withQuestion,
-        { role: "assistant", content: res.reply, language: res.language, sources: res.sources },
+        {
+          role: "assistant",
+          content: res.reply,
+          language: res.language,
+          sources: res.sources,
+          ...(res.login_required ? { loginRequired: res.login_required } : {}),
+          ...(res.pending_action
+            ? { pendingAction: { name: res.pending_action.name, expiresAt: res.pending_action.expires_at } }
+            : {}),
+        },
       ];
       setConversationId(res.conversation_id);
       setMessages(updated);
@@ -142,10 +183,19 @@ export default function ChatPage() {
       window.history.replaceState(null, "", `/?c=${res.conversation_id}`);
       refreshHistory();
     } catch (e) {
-      setError((e as Error).message);
+      // la question reste affichée, marquée « non envoyé », sans être ajoutée à l'historique
+      setMessages(base);
+      setFailed({ text: message, ...describeChatError(e) });
     } finally {
       setLoading(false);
     }
+  }
+
+  function editFailed() {
+    if (!failed) return;
+    setInput(failed.text);
+    setFailed(null);
+    inputRef.current?.focus();
   }
 
   const onSubmit = (e: FormEvent) => {
@@ -200,12 +250,45 @@ export default function ChatPage() {
                 ))}
               </ol>
             )}
+            {m.role === "assistant" && m.loginRequired && !user && !userLoading && conversationId && (
+              <AccountPrompt
+                demarche={m.loginRequired}
+                conversationId={conversationId}
+                question={previousQuestion(messages, i)}
+              />
+            )}
+            {actionState(messages, i) === "actionable" && !loading && !failed && (
+              <div className="confirm-actions" dir="ltr">
+                <button type="button" className="btn" onClick={() => submit(CONFIRM_WORD)}>
+                  Confirmer
+                </button>
+                <button type="button" className="btn secondary" onClick={() => submit(CANCEL_WORD)}>
+                  Annuler
+                </button>
+                <span className="muted">ou réponds « oui » / « non »</span>
+              </div>
+            )}
+            {actionState(messages, i) === "expired" && (
+              <span className="lang">Proposition expirée : redemande-la si tu la veux toujours.</span>
+            )}
             {m.role === "assistant" && m.language && (
               <span className="lang">langue détectée : {LANG_LABELS[m.language] ?? m.language}</span>
             )}
           </div>
         ))}
-        {loading && <div className="bubble assistant typing">…</div>}
+        {failed && (
+          <div className="bubble user failed" dir="auto">
+            {failed.text}
+            <span className="lang">non envoyé</span>
+          </div>
+        )}
+        {loading && (
+          <div className="bubble assistant typing" aria-label="L'assistant écrit">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
         <div ref={endRef} />
       </section>
 
@@ -219,21 +302,88 @@ export default function ChatPage() {
         </div>
       )}
 
+      {resume && (
+        <div className="resume" role="status">
+          <span>Tu es connecté(e) : la discussion continue ici, ton historique est gardé dans ton compte.</span>
+          <div className="resume-actions">
+            <button type="button" className="btn" onClick={() => submit(resume.message)} disabled={loading} dir="auto">
+              Reprendre : « {resume.message} »
+            </button>
+            <button type="button" className="link" onClick={() => { pendingResume.clear(); setResume(null); }}>
+              Plus tard
+            </button>
+          </div>
+        </div>
+      )}
       {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
+      {failed && (
+        <div className="send-error" role="alert">
+          <span>{failed.message}</span>
+          <div className="send-error-actions">
+            {failed.retryable && (
+              <button type="button" className="btn" onClick={() => submit(failed.text)} disabled={loading}>
+                Réessayer
+              </button>
+            )}
+            <button type="button" className="link" onClick={editFailed}>
+              Modifier le message
+            </button>
+          </div>
+        </div>
+      )}
 
-      <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit} className="chat-form">
         <input
+          ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Écris ton message…"
           dir="auto"
           aria-label="Message"
+          maxLength={MESSAGE_MAX_LENGTH}
+          enterKeyHint="send"
+          autoComplete="off"
         />
         <button type="submit" disabled={loading || !input.trim()}>
           Envoyer
         </button>
       </form>
+      {input.length > MESSAGE_MAX_LENGTH - 500 && (
+        <p className="muted counter">
+          {input.length} / {MESSAGE_MAX_LENGTH} caractères
+        </p>
+      )}
     </main>
+  );
+}
+
+/** Message du candidat auquel répond la bulle `index` (à reprendre après la connexion). */
+function previousQuestion(messages: ChatMessage[], index: number): string {
+  for (let i = index - 1; i >= 0; i--) if (messages[i].role === "user") return messages[i].content;
+  return "";
+}
+
+/**
+ * Connexion progressive (SA-84) : la démarche demande un compte ; la conversation est gardée et reprend ici
+ * après la connexion ou l'inscription (le backend la rattache au compte).
+ */
+function AccountPrompt({ demarche, conversationId, question }: { demarche: string; conversationId: string; question: string }) {
+  const links = accountLinks(conversationId);
+  const remember = () => pendingResume.save({ conversationId, message: question, demarche });
+  return (
+    <div className="account-prompt" dir="ltr">
+      <p>
+        Pour {demarcheLabel(demarche)}, il faut un compte candidat. Ta discussion est gardée et reprendra ici.
+      </p>
+      <div className="account-actions">
+        <Link href={links.login} className="btn" onClick={remember}>
+          Se connecter
+        </Link>
+        <Link href={links.register} onClick={remember}>
+          Créer un compte
+        </Link>
+      </div>
+    </div>
   );
 }
