@@ -104,7 +104,7 @@ Voir `docs/synchro-catalogue.md`.
 ### Conversation (SA-35, SA-24, SA-27)
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
-| POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language","sources"?}` (`fr`, `ar`, `tn`, `arabizi`) ; `sources` = `[{"ref","document_id","titre","version","page","section"}]`, présent seulement si la réponse cite un document officiel `[n]` · 503 `LLM_UNAVAILABLE` |
+| POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language","sources"?,"login_required"?}` (`fr`, `ar`, `tn`, `arabizi`) ; `sources` = `[{"ref","document_id","titre","version","page","section"}]`, présent seulement si la réponse cite un document officiel `[n]` ; `login_required` (`preinscription`, `rendez_vous`, `entretien`, `suivi`), présent seulement pour un visiteur sans compte qui veut commencer cette démarche · 503 `LLM_UNAVAILABLE` |
 | POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "conversation_id"?, "candidate_id"?}` → `{"conversation_id","answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés ; question et réponse enregistrées dans la conversation ; `has_reliable_answer` faux si aucun passage n'est cité · 403 si `candidate_id` ≠ compte connecté · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
 | GET | `/chat/conversations` | 👤 | conversations visibles (voir règles ci-dessous), plus récentes d'abord |
 | GET | `/chat/conversations/{id}/messages` | 👤 | historique ordonné · 404 si la conversation n'est pas visible |
@@ -116,6 +116,7 @@ Règles de visibilité :
   (un candidat retrouve son historique sur un nouvel appareil).
 - **JWT + `X-Session-Id` non rattaché** : la session est rattachée au compte à ce moment-là.
 - Avec un JWT sans session, `POST /chat/messages` crée automatiquement une session rattachée au compte.
+- **Connexion progressive (SA-84)** : le visiteur discute sans compte. S'il veut commencer une démarche qui en exige un (préinscription, rendez-vous, QCM ou entretien, suivi du dossier ; détection en français, tunisien et Arabizi dans `app/agent/account.py`), la réponse porte `login_required` et le modèle l'explique sans demander de donnée personnelle. Une question d'information (« frais d'inscription ») ne déclenche rien. Après `POST /auth/register` avec `X-Session-Id`, ou à la première requête du chat envoyée avec la session et le JWT, la session et ses conversations sont rattachées au compte : la conversation reprend au même endroit (`/?c=<id>` côté interface) et apparaît dans *Mon espace*.
 - `POST /chat/messages` consulte les documents officiels validés (SA-100) : extraits cherchés avant la réponse (`RAG_PRESEARCH`, question en dialecte reformulée en français) et outil `search_documents` de l'agent. Un numéro `[n]` qui ne correspond à aucun passage consulté est retiré de la réponse. Si la recherche est indisponible, le chat répond quand même, sans sources.
 - Une session déjà rattachée à un **autre** compte est refusée (403).
 - Rétention : les sessions anonymes expirées sont purgées chaque jour (voir `docs/architecture.md` §6).

@@ -31,4 +31,12 @@ describe("keepSources", () => {
     expect(keepSources(server, cached)[1].sources).toBeUndefined();
     expect(keepSources(server, undefined)).toBe(server);
   });
+
+  it("reprend aussi la démarche qui demandait un compte (SA-84)", () => {
+    const cached: ChatMessage[] = [server[0], { ...server[1], loginRequired: "preinscription" }];
+    const kept = keepSources(server, cached);
+    expect(kept[1].loginRequired).toBe("preinscription");
+    expect(kept[1].sources).toBeUndefined();
+    expect(kept[0]).toEqual(server[0]);
+  });
 });

@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.agent.account import login_note, login_required
 from app.agent.graph import NoTools, run_agent
 from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
@@ -325,11 +326,13 @@ def send_message(
     with_tools = bool(executor.schemas())
 
     action_note = _pending_action_note(conversation, executor, payload.message)
+    # connexion progressive (SA-84) : un visiteur qui veut commencer une démarche est invité à se connecter
+    demarche = login_required(payload.message, identity.user)
     history_messages = [{"role": m.role.value, "content": m.content} for m in history]
     # extraits des documents officiels cherchés avant la réponse (SA-100) ; vide si rien ne correspond
     documents_part = presearch_block(context, payload.message, llm) if with_tools else ""
     system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db), documents_part,
-                    agent_instructions() if with_tools else "", action_note, LANG_HINT[language]]
+                    agent_instructions() if with_tools else "", action_note, login_note(demarche), LANG_HINT[language]]
     result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
                      executor, with_tools)
     if result.tool_calls:
@@ -352,7 +355,8 @@ def send_message(
         )
     )
     db.commit()
-    return ChatOut(conversation_id=conversation.id, reply=reply, language=language, sources=sources)
+    return ChatOut(conversation_id=conversation.id, reply=reply, language=language, sources=sources,
+                   login_required=demarche)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

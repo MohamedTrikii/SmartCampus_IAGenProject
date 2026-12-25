@@ -112,3 +112,11 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .fees { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 0.9rem; }
 .fees th, .fees td { text-align: start; padding: 4px 8px 4px 0; border-bottom: 1px solid #d5dbe6; vertical-align: top; }
 .fees th { color: var(--muted); font-weight: 500; }
+
+/* --- connexion progressive et reprise du dialogue (SA-84) --- */
+.bubble .account-prompt { margin-top: 10px; padding: 10px 12px; background: var(--panel); border-radius: 10px; border: 1px solid #d5dbe6; white-space: normal; }
+.bubble .account-prompt p { margin: 0 0 8px; font-size: 0.9rem; }
+.account-actions, .resume-actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.account-actions .btn, .resume-actions .btn { padding: 6px 14px; font-size: 0.9rem; }
+.resume { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: #dcfce7; border-radius: 10px; }
+.resume .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
