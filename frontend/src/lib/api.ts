@@ -15,13 +15,26 @@ export type ChatSource = {
   page?: number | null;
   section?: string | null;
 };
-export type ChatReply = { conversation_id: string; reply: string; language: string; sources?: ChatSource[] };
+export type ChatReply = {
+  conversation_id: string;
+  reply: string;
+  language: string;
+  sources?: ChatSource[];
+  /** démarche qui demande un compte (SA-84) : présente seulement pour un visiteur sans compte */
+  login_required?: string | null;
+  /** action proposée par l'agent, en attente de confirmation (SA-63) : la réponse est la question posée */
+  pending_action?: { name: string; expires_at: string } | null;
+};
 export type ChatMessage = {
   id?: string;
   role: "user" | "assistant";
   content: string;
   language?: string | null;
   sources?: ChatSource[];
+  /** gardé sur l'appareil (SA-84) : le serveur ne l'enregistre pas avec le message */
+  loginRequired?: string;
+  /** gardé sur l'appareil (SA-83) : action à confirmer avant cette date (ISO 8601) */
+  pendingAction?: { name: string; expiresAt: string };
 };
 export type Conversation = {
   id: string;

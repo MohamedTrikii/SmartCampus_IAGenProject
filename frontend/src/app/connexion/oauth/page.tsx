@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { completeOAuth } from "@/lib/api";
+import { oauthReturn } from "@/lib/resume";
 import { notifyAuthChanged } from "@/lib/useCurrentUser";
 
 /** Retour de Google / Microsoft / Facebook / LinkedIn (SA-82) : le backend redirige ici avec #token=… ou #error=… */
@@ -19,7 +20,7 @@ export default function OAuthCallbackPage() {
     window.history.replaceState(null, "", "/connexion/oauth"); // le jeton ne reste pas dans l'historique
     if (result.ok) {
       notifyAuthChanged();
-      router.replace("/mon-espace");
+      router.replace(oauthReturn.take()); // page demandée avant la connexion (SA-84), sinon Mon espace
     } else {
       setError(result.message);
     }

@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     # compte administrateur créé par scripts/seed.py (valeurs de démo : à changer hors poste de dev)
     admin_email: str = "admin@smartcampus.local"
     admin_password: str = "Admin123!"
+    # compte candidat de démonstration créé par scripts/demo.py (SA-100), même règle que le compte admin
+    demo_candidate_email: str = "candidat.demo@smartcampus.local"
+    demo_candidate_password: str = "Candidat123!"
 
     visitor_session_days: int = 7
     chat_history_window: int = 12  # nombre de messages renvoyés au LLM (mémoire courte)
