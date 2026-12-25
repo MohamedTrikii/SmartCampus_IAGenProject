@@ -254,3 +254,116 @@ export function logout() {
   window.localStorage.removeItem(SESSION_KEY);
   chatHistory.clear();
 }
+
+// --- catalogue, tarifs, synchronisation et matières (SA-96) ---------------------
+export type Institution = { code: string; name: string; city: string | null };
+export type ProgramLevel = "licence" | "prepa" | "ingenieur" | "master" | "autre";
+
+export type ProgramSummary = {
+  code: string;
+  name: string;
+  level: ProgramLevel;
+  duration_years: number | null;
+  institution: Institution;
+};
+
+export type ProgramFee = {
+  academic_year: string;
+  fee_type: string;
+  amount: string;
+  currency: string;
+  is_official: boolean;
+};
+
+export type AdmissionRequirement = {
+  bac_sections: string[];
+  min_average: string | null;
+  required_diploma: string | null;
+  notes: string | null;
+};
+
+export type ProgramDetail = {
+  code: string;
+  name: string;
+  level: ProgramLevel;
+  specialization: string | null;
+  duration_years: number | null;
+  language: string | null;
+  description: string | null;
+  career_outcomes: string[];
+  bridges: string[];
+  source_url: string | null;
+  requirements: AdmissionRequirement[];
+  fees: ProgramFee[];
+  institution: Institution;
+  data_source: string;
+  last_synced_at: string | null;
+  updated_at: string;
+};
+
+export type ProgramCourse = {
+  id?: number;
+  code: string | null;
+  name: string;
+  semester: string | null;
+  description: string | null;
+  competencies: string[];
+  credits: string | null;
+  hours: string | null;
+  is_required: boolean;
+  position: number;
+};
+
+export type CatalogSource = { code: string; name: string; url: string };
+
+export type SyncRun = {
+  id: number;
+  trigger: string;
+  dry_run: boolean;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  stats: Record<string, Record<string, number>>;
+  changes: Record<string, unknown>[];
+  errors: string[];
+};
+
+export type SyncTriggerResponse = {
+  detail: string;
+  sites: string[] | string;
+  dry_run: boolean;
+};
+
+export const listInstitutions = () => request<Institution[]>("/institutions");
+
+export const listPrograms = (filters?: { institution?: string; level?: string }) => {
+  const params = new URLSearchParams();
+  if (filters?.institution) params.set("institution", filters.institution);
+  if (filters?.level) params.set("level", filters.level);
+  const qs = params.toString();
+  return request<ProgramSummary[]>(`/programs${qs ? `?${qs}` : ""}`);
+};
+
+export const getProgram = (code: string) => request<ProgramDetail>(`/programs/${encodeURIComponent(code)}`);
+
+export const listProgramCourses = (code: string) =>
+  request<ProgramCourse[]>(`/programs/${encodeURIComponent(code)}/courses`);
+
+export const replaceProgramCourses = (code: string, courses: Omit<ProgramCourse, "id">[]) =>
+  request<ProgramCourse[]>(
+    `/programs/${encodeURIComponent(code)}/courses`,
+    { method: "PUT", body: JSON.stringify(courses) },
+    true,
+  );
+
+export const listCatalogSources = () => request<CatalogSource[]>("/admin/catalog/sources", {}, true);
+
+export const triggerCatalogSync = (options: { dry_run: boolean; sites?: string[] }) => {
+  const params = new URLSearchParams();
+  params.set("dry_run", String(options.dry_run));
+  for (const site of options.sites ?? []) params.append("site", site);
+  return request<SyncTriggerResponse>(`/admin/catalog/sync?${params.toString()}`, { method: "POST" }, true);
+};
+
+export const listCatalogSyncRuns = (limit = 20) =>
+  request<SyncRun[]>(`/admin/catalog/sync-runs?limit=${limit}`, {}, true);
