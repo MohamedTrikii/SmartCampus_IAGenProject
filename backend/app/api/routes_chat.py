@@ -15,7 +15,7 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
@@ -26,7 +26,7 @@ from app.agent.account import login_note, login_required
 from app.agent.graph import NoTools, run_agent
 from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
-from app.agent.security import PENDING_KEY, new_pending, resolve_pending
+from app.agent.security import PENDING_KEY, PENDING_MINUTES, new_pending, resolve_pending
 from app.agent.tools import REGISTRY
 from app.agent.tools.documents import presearch_block
 from app.api.deps import CurrentUser, DbDep, OptionalUser, OptionalVisitor
@@ -35,6 +35,7 @@ from app.api.routes_rules import active_rules
 from app.api.schemas import (
     ChatIn,
     ChatOut,
+    ChatPendingActionOut,
     ChatSourceOut,
     ConversationOut,
     MessageOut,
@@ -338,9 +339,17 @@ def send_message(
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
     reply, sources = cited_sources(result.reply, context.sources)
+    pending_out = None
     if result.pending_action:
         # action en attente de l'accord du candidat : exécutée seulement s'il confirme au prochain message
-        conversation.memory = {**(conversation.memory or {}), PENDING_KEY: new_pending(**result.pending_action)}
+        pending = new_pending(**result.pending_action)
+        conversation.memory = {**(conversation.memory or {}), PENDING_KEY: pending}
+        # boutons Confirmer / Annuler de l'interface (SA-83) : ils renvoient un « oui » / « non » ordinaire,
+        # donc la décision reste celle du backend (classify_reply) avec tous ses contrôles
+        pending_out = ChatPendingActionOut(
+            name=pending["name"],
+            expires_at=datetime.fromisoformat(pending["created_at"]) + timedelta(minutes=PENDING_MINUTES),
+        )
 
     db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language))
     db.flush()  # garantit l'ordre user < assistant
@@ -356,7 +365,7 @@ def send_message(
     )
     db.commit()
     return ChatOut(conversation_id=conversation.id, reply=reply, language=language, sources=sources,
-                   login_required=demarche)
+                   login_required=demarche, pending_action=pending_out)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

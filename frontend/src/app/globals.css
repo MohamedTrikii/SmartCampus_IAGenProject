@@ -151,3 +151,8 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
   .chat-form button { padding: 0 14px; }
   .history li button { font-size: 0.9rem; }
 }
+
+/* --- boutons Confirmer / Annuler des actions de l'agent (SA-83) --- */
+.bubble .confirm-actions { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 10px; white-space: normal; }
+.bubble .confirm-actions .btn { padding: 6px 14px; font-size: 0.9rem; }
+.btn.secondary { background: var(--panel); color: var(--primary) !important; border: 1px solid var(--primary); }
