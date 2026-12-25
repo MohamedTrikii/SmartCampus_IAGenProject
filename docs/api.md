@@ -166,10 +166,11 @@ La décision (acceptée, refusée, inscrit) reste humaine : routes du responsabl
 ### Rendez-vous (SA-75, SA-100)
 Un candidat dont le dossier est `prete_entretien` choisit un créneau libre. La réservation passe le dossier en
 `entretien_planifie` par `workflow.py` et bloque le créneau. Les créneaux sont créés par les responsables
-d'entretien (route de création à venir). Le candidat ne voit pas qui fera l'entretien.
+d'entretien (`interviewer`, ou `admin` pour le compte d'un responsable). Le candidat ne voit pas qui fera l'entretien.
 
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
+| POST | `/availability-slots` | 🔒 `interviewer`, `admin` | `{"starts_at","ends_at","location"?,"interviewer_id"?}` : dates ISO 8601 **avec fuseau** (ex. `2027-01-05T09:00:00+01:00`, ramenées en UTC), `location` 200 caractères au plus (salle ou lien visio), `interviewer_id` réservé à l'admin (sinon le compte connecté) → `201 {"id","interviewer_id","starts_at","ends_at","location","is_booked"}` · 422 date sans fuseau · 400 `SLOT_INVALID` (fin avant le début, plus de 8 h) · 400 `SLOT_IN_PAST` · 403 (responsable pour un collègue) · 404 `INTERVIEWER_NOT_FOUND` (inconnu, inactif ou sans rôle d'entretien) · 409 `SLOT_OVERLAP` (chevauche un créneau du même responsable ; bout à bout accepté) |
 | GET | `/availability-slots?limit=50` | 🔒 connecté | créneaux libres et à venir, du plus proche au plus lointain : `[{"id","starts_at","ends_at","location"}]` · `limit` de 1 à 200 (422 sinon) |
 | GET | `/appointments` | 🔒 `candidate` | rendez-vous de tous ses dossiers, ordre chronologique : `[{"id","application_id","slot_id","starts_at","ends_at","location","status"}]` (`en_attente`, `confirme`, `reporte`, `annule`, `termine`) |
 | POST | `/appointments` | 🔒 `candidate` | `{"application_id","slot_id"}` → `201` rendez-vous `en_attente` · 400 `APPOINTMENT_BOOKING_REJECTED` (dossier introuvable ou d'un autre candidat, pas `prete_entretien`, rendez-vous déjà actif, créneau introuvable, réservé ou passé) |
@@ -248,7 +249,7 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /applications/{ref}/status` | Traitement de la préinscription par le responsable (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
-| `POST /availability-slots`, `PATCH /appointments/{id}` | Rendez-vous (création des créneaux, report, annulation) |
+| `PATCH /appointments/{id}` | Rendez-vous (report, annulation) |
 | `POST /interviews/{id}/decision` | Entretien et décision |
 | `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |
