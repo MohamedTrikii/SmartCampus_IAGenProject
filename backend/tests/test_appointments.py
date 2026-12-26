@@ -266,3 +266,104 @@ def test_non_candidate_cannot_book_appointment_via_api(client):
     )
 
     assert response.status_code == 403
+
+
+# --- consultation des créneaux et des rendez-vous (SA-100, pour l'écran SA-90) ---
+
+
+def _slot(db, *, hours, booked=False, location="Salle de test"):
+    interviewer_id = db.scalar(select(User.id).where(User.email == ADMIN[0]))
+    starts_at = datetime.now(timezone.utc) + timedelta(hours=hours)
+    slot = AvailabilitySlot(
+        interviewer_id=interviewer_id,
+        starts_at=starts_at,
+        ends_at=starts_at + timedelta(minutes=30),
+        location=location,
+        is_booked=booked,
+    )
+    db.add(slot)
+    db.flush()
+    return slot
+
+
+def test_list_available_slots_keeps_only_free_future_slots_in_order(db):
+    from app.services.appointments import list_available_slots
+
+    later = _slot(db, hours=48)
+    sooner = _slot(db, hours=2)
+    _slot(db, hours=5, booked=True)
+    _slot(db, hours=-3)
+
+    slots = list_available_slots(db)
+
+    assert [slot.id for slot in slots] == [sooner.id, later.id]
+    assert [slot.id for slot in list_available_slots(db, limit=1)] == [sooner.id]
+
+
+def test_candidate_lists_free_slots_via_api_without_interviewer(client, db):
+    free = _slot(db, hours=24, location="Salle B12")
+    booked = _slot(db, hours=25, booked=True)
+    past = _slot(db, hours=-1)
+    db.commit()
+    headers, _ = _create_candidate_application(client, db, "sa100-slots@test.tn")
+
+    response = client.get("/api/v1/availability-slots", headers=headers)
+
+    assert response.status_code == 200, response.text
+    ids = [slot["id"] for slot in response.json()]
+    assert free.id in ids
+    assert booked.id not in ids and past.id not in ids
+    listed = next(slot for slot in response.json() if slot["id"] == free.id)
+    assert set(listed) == {"id", "starts_at", "ends_at", "location"}
+    assert listed["location"] == "Salle B12"
+
+
+def test_slots_require_an_account_and_a_valid_limit(client):
+    from conftest import ADMIN, login
+
+    assert client.get("/api/v1/availability-slots").status_code == 401
+    headers = login(client, *ADMIN)
+    assert client.get("/api/v1/availability-slots?limit=0", headers=headers).status_code == 422
+    assert client.get("/api/v1/availability-slots?limit=500", headers=headers).status_code == 422
+
+
+def test_candidate_lists_only_own_appointments(client, db):
+    first = _slot(db, hours=30)
+    second = _slot(db, hours=31)
+    db.commit()
+    headers, app_data = _create_candidate_application(
+        client, db, "sa100-mine@test.tn", ApplicationStatus.prete_entretien
+    )
+    other_headers, other_app = _create_candidate_application(
+        client, db, "sa100-other@test.tn", ApplicationStatus.prete_entretien
+    )
+    assert client.get("/api/v1/appointments", headers=headers).json() == []
+
+    booked = client.post(
+        "/api/v1/appointments",
+        json={"application_id": app_data["id"], "slot_id": first.id},
+        headers=headers,
+    )
+    assert booked.status_code == 201, booked.text
+    client.post(
+        "/api/v1/appointments",
+        json={"application_id": other_app["id"], "slot_id": second.id},
+        headers=other_headers,
+    )
+
+    response = client.get("/api/v1/appointments", headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in response.json()] == [booked.json()["id"]]
+    assert response.json()[0]["slot_id"] == first.id
+    assert response.json()[0]["status"] == AppointmentStatus.en_attente.value
+    # le créneau réservé n'est plus proposé
+    slots = client.get("/api/v1/availability-slots", headers=headers).json()
+    assert first.id not in [slot["id"] for slot in slots]
+
+
+def test_appointments_list_is_for_candidates_only(client):
+    from conftest import ADMIN, login
+
+    assert client.get("/api/v1/appointments").status_code == 401
+    assert client.get("/api/v1/appointments", headers=login(client, *ADMIN)).status_code == 403
