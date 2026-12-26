@@ -5,14 +5,23 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbDep, require_roles
-from app.api.schemas import OfficialDocumentOut
+from app.api.schemas import (
+    OfficialDocumentOut,
+    RagChunksStatusOut,
+    RagDocumentsStatusOut,
+    RagDocumentToIndexOut,
+    RagStatusOut,
+    RagToIndexOut,
+)
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.models import OfficialDocument, UserRole
 from app.scraping.fetcher import MAX_DOCUMENT_BYTES
 from app.services.documents import save_official_document
+from app.services.rag_status import rag_status
 
 router = APIRouter(prefix="/rag/documents", tags=["Documents"])
+status_router = APIRouter(prefix="/rag", tags=["Documents"])
 log = logging.getLogger(__name__)
 
 MAX_PDF_SIZE = MAX_DOCUMENT_BYTES  # 10 Mio
@@ -112,3 +121,38 @@ def publish_document(document_id: int, db: DbDep, user: CurrentUser):
 )
 def unpublish_document(document_id: int, db: DbDep, user: CurrentUser):
     return _set_published(db, document_id, False, user.id)
+
+
+@status_router.get(
+    "/status",
+    response_model=RagStatusOut,
+    dependencies=[Depends(require_roles(UserRole.admin))],
+    summary="État de la base vectorielle : passages consultables, documents à indexer, dernière indexation",
+)
+def get_rag_status(db: DbDep) -> RagStatusOut:
+    current = rag_status(db)
+    return RagStatusOut(
+        corpus=current.corpus,
+        embedding_model=current.embedding_model,
+        chunks=RagChunksStatusOut(
+            total=current.chunks_total,
+            searchable=current.chunks_searchable,
+            other_model=current.chunks_other_model,
+            orphan=current.chunks_orphan,
+        ),
+        documents=RagDocumentsStatusOut(
+            total=current.documents_total,
+            published=current.documents_published,
+            indexed=current.documents_indexed,
+            unreachable=current.documents_unreachable,
+        ),
+        last_indexed_at=current.last_indexed_at,
+        last_document_change_at=current.last_document_change_at,
+        to_index=RagToIndexOut(
+            total=current.to_index_total,
+            items=[
+                RagDocumentToIndexOut(id=item.id, title=item.title, reason=item.reason)
+                for item in current.to_index
+            ],
+        ),
+    )
