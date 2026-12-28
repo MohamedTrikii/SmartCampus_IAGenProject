@@ -181,3 +181,37 @@ class OfficialDocumentOut(ORM):
     institution_id: int | None
     source_url: str | None
     is_validated: bool
+
+class RagChunksStatusOut(BaseModel):
+    total: int
+    searchable: int  # consultables par le chat (mêmes règles que la recherche)
+    other_model: int  # calculés avec un autre modèle d'embedding : à réindexer
+    orphan: int  # sans document officiel correspondant
+
+
+class RagDocumentsStatusOut(BaseModel):
+    total: int
+    published: int
+    indexed: int
+    unreachable: int  # dernière récupération en erreur HTTP
+
+
+class RagDocumentToIndexOut(BaseModel):
+    id: int
+    title: str
+    reason: str  # jamais_indexe | modifie_depuis_indexation
+
+
+class RagToIndexOut(BaseModel):
+    total: int
+    items: list[RagDocumentToIndexOut]
+
+
+class RagStatusOut(BaseModel):
+    corpus: str
+    embedding_model: str
+    chunks: RagChunksStatusOut
+    documents: RagDocumentsStatusOut
+    last_indexed_at: datetime | None
+    last_document_change_at: datetime | None
+    to_index: RagToIndexOut
