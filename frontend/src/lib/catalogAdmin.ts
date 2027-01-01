@@ -54,7 +54,7 @@ export function toCourseDraft(course: ProgramCourse): CourseDraft {
     credits: course.credits ?? "",
     hours: course.hours ?? "",
     is_required: course.is_required,
-    competenciesText: (course.competencies ?? []).join(", "),
+    competenciesText: (course.competencies ?? []).join("\n"),
     description: course.description ?? "",
   };
 }
@@ -79,7 +79,7 @@ export function buildProgramCoursesPayload(drafts: CourseDraft[]): Omit<ProgramC
       semester: draft.semester.trim() || null,
       description: draft.description.trim() || null,
       competencies: draft.competenciesText
-        .split(",")
+        .split("\n")
         .map((c) => c.trim())
         .filter(Boolean),
       credits: credits || null,

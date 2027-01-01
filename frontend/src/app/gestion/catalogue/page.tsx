@@ -44,6 +44,9 @@ const STATUS_LABELS: Record<string, string> = {
   failed: "Échec",
 };
 
+const SYNC_POLL_INTERVAL_MS = 3000;
+const SYNC_POLL_TIMEOUT_MS = 120_000;
+
 export default function GestionCataloguePage() {
   const { user } = useCurrentUser();
 
@@ -61,7 +64,11 @@ export default function GestionCataloguePage() {
   const [hasSimulated, setHasSimulated] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
+  const [pendingSync, setPendingSync] = useState<{ baselineId: number; dryRun: boolean; deadline: number } | null>(
+    null,
+  );
   const [savingCourses, setSavingCourses] = useState(false);
+  const [dirtyCourses, setDirtyCourses] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -98,6 +105,7 @@ export default function GestionCataloguePage() {
     if (!code) {
       setProgramDetail(null);
       setCourseDrafts([]);
+      setDirtyCourses(false);
       return;
     }
     setLoadingDetail(true);
@@ -105,6 +113,7 @@ export default function GestionCataloguePage() {
       const [detail, courses] = await Promise.all([getProgram(code), listProgramCourses(code)]);
       setProgramDetail(detail);
       setCourseDrafts(courses.map(toCourseDraft));
+      setDirtyCourses(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Impossible de charger la formation.");
     } finally {
@@ -118,49 +127,97 @@ export default function GestionCataloguePage() {
     } else if (!selectedCode) {
       setProgramDetail(null);
       setCourseDrafts([]);
+      setDirtyCourses(false);
     }
   }, [user, allowed, selectedCode, loadProgramDetail]);
 
   const hasRunningSync = useMemo(() => syncRuns.some((r) => r.status === "running"), [syncRuns]);
 
   useEffect(() => {
-    if (!user || !allowed || !hasRunningSync) return;
+    if (!user || !allowed || (!hasRunningSync && !pendingSync)) return;
     const timer = window.setInterval(() => {
+      if (pendingSync && Date.now() >= pendingSync.deadline) {
+        setPendingSync(null);
+        setNotice(
+          "Délai d'attente dépassé pour le résultat de la synchronisation : actualisez le journal dans quelques instants.",
+        );
+        return;
+      }
       void listCatalogSyncRuns(20)
         .then((runs) => {
           setSyncRuns(runs);
-          if (!runs.some((r) => r.status === "running")) {
+          if (pendingSync) {
+            const newRun = runs.find((r) => r.id > pendingSync.baselineId);
+            if (newRun && newRun.status !== "running") {
+              const wasDryRun = pendingSync.dryRun;
+              setPendingSync(null);
+              setNotice(
+                `Synchronisation ${wasDryRun ? "(simulation) " : ""}terminée : ${STATUS_LABELS[newRun.status] ?? newRun.status}.`,
+              );
+              if (!wasDryRun) {
+                void loadPrograms();
+                if (selectedCode) void loadProgramDetail(selectedCode);
+              }
+            }
+          } else if (!runs.some((r) => r.status === "running")) {
             void loadPrograms();
             if (selectedCode) void loadProgramDetail(selectedCode);
           }
         })
         .catch(() => {});
-    }, 3000);
+    }, SYNC_POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [user, allowed, hasRunningSync, loadPrograms, loadProgramDetail, selectedCode]);
+  }, [user, allowed, hasRunningSync, pendingSync, loadPrograms, loadProgramDetail, selectedCode]);
 
   const toggleSite = (code: string) => {
     setSelectedSites((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
   };
 
   const onTriggerSync = async (dryRun: boolean) => {
+    if (!dryRun) {
+      const warnings = [
+        "Lancer une synchronisation réelle mettra à jour le catalogue en base à partir des sites officiels.",
+      ];
+      if (!hasSimulated) {
+        warnings.push("Aucune simulation (dry-run) n'a encore été effectuée.");
+      }
+      if (dirtyCourses) {
+        warnings.push("Attention : des modifications non enregistrées sur les matières seront perdues.");
+      }
+      warnings.push("Voulez-vous continuer ?");
+      if (!window.confirm(warnings.join("\n\n"))) return;
+    }
+
     setError(undefined);
     setNotice(undefined);
     setSyncing(true);
+    const baselineId = syncRuns.reduce((max, r) => Math.max(max, r.id), 0);
     try {
       const res = await triggerCatalogSync({
         dry_run: dryRun,
         sites: selectedSites.length ? selectedSites : undefined,
       });
       if (dryRun) setHasSimulated(true);
-      setNotice(
-        `${res.detail} (${res.dry_run ? "simulation — aucune écriture en base" : "synchronisation réelle"}).`,
-      );
       const runs = await listCatalogSyncRuns(20);
       setSyncRuns(runs);
-      if (!dryRun) {
-        await loadPrograms();
-        if (selectedCode) await loadProgramDetail(selectedCode);
+      const newRun = runs.find((r) => r.id > baselineId);
+      if (newRun && newRun.status !== "running") {
+        setNotice(
+          `Synchronisation ${res.dry_run ? "(simulation) " : ""}terminée : ${STATUS_LABELS[newRun.status] ?? newRun.status}.`,
+        );
+        if (!dryRun) {
+          await loadPrograms();
+          if (selectedCode) await loadProgramDetail(selectedCode);
+        }
+      } else {
+        setPendingSync({
+          baselineId,
+          dryRun,
+          deadline: Date.now() + SYNC_POLL_TIMEOUT_MS,
+        });
+        setNotice(
+          `${res.detail} (${res.dry_run ? "simulation — aucune écriture en base" : "synchronisation réelle"}). En attente du résultat…`,
+        );
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur lors de la synchronisation.");
@@ -170,14 +227,17 @@ export default function GestionCataloguePage() {
   };
 
   const updateDraft = (index: number, patch: Partial<CourseDraft>) => {
+    setDirtyCourses(true);
     setCourseDrafts((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
 
   const removeDraft = (index: number) => {
+    setDirtyCourses(true);
     setCourseDrafts((prev) => prev.filter((_, i) => i !== index));
   };
 
   const addDraft = () => {
+    setDirtyCourses(true);
     setCourseDrafts((prev) => [...prev, emptyCourseDraft()]);
   };
 
@@ -196,6 +256,7 @@ export default function GestionCataloguePage() {
     try {
       const saved = await replaceProgramCourses(programDetail.code, payload);
       setCourseDrafts(saved.map(toCourseDraft));
+      setDirtyCourses(false);
       setNotice(`Matières enregistrées pour ${programDetail.code} (${saved.length} matière(s)).`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur lors de l'enregistrement des matières.");
@@ -248,11 +309,15 @@ export default function GestionCataloguePage() {
 
           {canTriggerSync(user?.role) ? (
             <div className="sync-actions">
-              <button className="btn-secondary" disabled={syncing} onClick={() => void onTriggerSync(true)}>
-                {syncing ? "En cours…" : "1. Simuler la synchronisation (dry-run)"}
+              <button
+                className="btn-secondary"
+                disabled={syncing || Boolean(pendingSync)}
+                onClick={() => void onTriggerSync(true)}
+              >
+                {syncing || pendingSync ? "En cours…" : "1. Simuler la synchronisation (dry-run)"}
               </button>
-              <button className="btn" disabled={syncing} onClick={() => void onTriggerSync(false)}>
-                {syncing ? "En cours…" : "2. Lancer la synchronisation réelle"}
+              <button className="btn" disabled={syncing || Boolean(pendingSync)} onClick={() => void onTriggerSync(false)}>
+                {syncing || pendingSync ? "En cours…" : "2. Lancer la synchronisation réelle"}
               </button>
               <span className="muted">
                 {selectedSites.length ? `Sites sélectionnés : ${selectedSites.join(", ")}` : "Tous les sites configurés"}
@@ -382,6 +447,7 @@ export default function GestionCataloguePage() {
                     <h4>Matières de la formation ({courseDrafts.length})</h4>
                     {editableCourses && (
                       <div className="courses-actions">
+                        {dirtyCourses && <span className="muted">Modifications non enregistrées</span>}
                         <button type="button" className="btn-secondary" onClick={addDraft}>
                           + Ajouter une matière
                         </button>
@@ -458,11 +524,12 @@ export default function GestionCataloguePage() {
                           </div>
                           <div className="course-grid">
                             <label className="span-2">
-                              Compétences (séparées par des virgules)
-                              <input
+                              Compétences (une par ligne)
+                              <textarea
+                                rows={2}
                                 value={course.competenciesText}
                                 disabled={!editableCourses}
-                                placeholder="Algorithmique, Complexité"
+                                placeholder={"Algorithmique\nConcevoir, tester et déployer"}
                                 onChange={(e) => updateDraft(idx, { competenciesText: e.target.value })}
                               />
                             </label>

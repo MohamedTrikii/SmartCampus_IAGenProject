@@ -62,4 +62,25 @@ describe("règles et helpers de gestion du catalogue (SA-96)", () => {
     expect(() => buildProgramCoursesPayload([{ ...draft, credits: "-2" }])).toThrow("crédits");
     expect(() => buildProgramCoursesPayload([{ ...draft, hours: "0" }])).toThrow("volume horaire");
   });
+
+  it("préserve les virgules à l'intérieur d'une compétence (une compétence par ligne)", () => {
+    const draft = toCourseDraft({
+      id: 13,
+      code: "GI-S2-DEV",
+      name: "Génie logiciel",
+      semester: "S2",
+      description: null,
+      competencies: ["Concevoir, tester et déployer", "Travailler en équipe"],
+      credits: "5",
+      hours: "36",
+      is_required: true,
+      position: 0,
+    });
+
+    expect(draft.competenciesText).toBe("Concevoir, tester et déployer\nTravailler en équipe");
+    expect(buildProgramCoursesPayload([draft])[0].competencies).toEqual([
+      "Concevoir, tester et déployer",
+      "Travailler en équipe",
+    ]);
+  });
 });
