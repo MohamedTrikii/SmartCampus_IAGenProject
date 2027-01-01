@@ -222,3 +222,12 @@ def test_normalize_and_list_fields():
     assert condition_holds(rule, {"interests": ["gestion", "informatique"]}) is True
     assert condition_holds(rule, {"interests": ["gestion"]}) is False
     assert condition_holds(rule, {"interests": []}) is None
+
+
+@pytest.mark.parametrize("said", ["Sciences techniques", "technique", "Bac Technique", "Bac technique "])
+def test_technical_baccalaureate_has_several_names(said):
+    """L'écran d'orientation propose « Sciences techniques », les pages officielles écrivent « Technique »."""
+    rule = BusinessRule(kind=RuleKind.eligibility, field="bac_section", operator="in", value=["Mathématiques", "Technique"])
+    assert condition_holds(rule, {"bac_section": said}) is True
+    assert condition_holds(rule, {"bac_section": "Sciences expérimentales"}) is False
+    assert condition_holds(rule, {"bac_section": "maths"}) is True

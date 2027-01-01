@@ -12,7 +12,7 @@ describe("describeChatError", () => {
 
   it("explique un serveur injoignable", () => {
     const info = describeChatError(new ApiError("Serveur injoignable", 0, "NETWORK_ERROR"));
-    expect(info).toEqual({ message: "Serveur injoignable : vérifie ta connexion internet, puis réessaie.", retryable: true });
+    expect(info).toEqual({ message: "Serveur injoignable : vérifiez votre connexion internet, puis réessayez.", retryable: true });
   });
 
   it("réessaie après une erreur du serveur, pas après un message refusé", () => {
@@ -25,13 +25,13 @@ describe("describeChatError", () => {
   it("propose de réessayer quand la limite de messages est atteinte", () => {
     const info = describeChatError(new ApiError("Trop de requêtes", 429, "RATE_LIMITED"));
     expect(info.retryable).toBe(true);
-    expect(info.message).toContain("attends une minute");
+    expect(info.message).toContain("attendez une minute");
   });
 
   it("demande de se reconnecter quand la session a changé", () => {
     const info = describeChatError(new ApiError("Cette session appartient à un compte", 401, "LOGIN_REQUIRED"));
     expect(info.retryable).toBe(false);
-    expect(info.message).toContain("reconnecte-toi");
+    expect(info.message).toContain("reconnectez-vous");
   });
 
   it("garde le message du backend pour les autres cas, et couvre une erreur inconnue", () => {

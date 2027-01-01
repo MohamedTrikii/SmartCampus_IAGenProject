@@ -30,6 +30,7 @@ page déborde (voir `tests-parcours.md`). Un nouvel écran ajouté dans `navigat
 | `/gestion` | SA-100 | Mohamed | tout le personnel (liste des écrans permis par le rôle) |
 | `/gestion/documents` | SA-93, SA-94 | Skandar | admin (routes `/rag/documents`) |
 | `/gestion/catalogue` | SA-96 | Ibrahim | admin, responsables académiques IIT / ISB, direction |
+| `/gestion/regles` | SA-87 | Mohamed | admin, responsables académiques IIT / ISB, direction (routes `/rules`) |
 | `/gestion/dossiers` | SA-97 | Ibrahim | admin, responsables académiques, responsable entretien, direction |
 
 Les groupes de rôles de `roles.ts` suivent les contrôles des routes du backend. La garde du frontend sert

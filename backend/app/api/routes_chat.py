@@ -48,6 +48,7 @@ from app.core.errors import ApiError
 from app.core.rate_limit import chat_rate_limit
 from app.db.models import Conversation, Message, MessageRole, OfficialDocument, Program, User, UserRole, VisitorSession
 from app.db.models_rules import RuleKind
+from app.domain.grounding import check_reply
 from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
 from app.llm.language import detect_language
@@ -356,6 +357,11 @@ def send_message(
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
     reply, sources = cited_sources(result.reply, context.sources)
+    if not result.pending_action:  # la question de confirmation est écrite par le backend, pas par le modèle
+        checked = check_reply(reply, result.messages[:-1], language)
+        reply = checked.text
+        if checked.removed:
+            log.warning("%d chiffre(s) absent(s) des sources retiré(s) de la réponse", len(checked.removed))
     add_document_urls(db, sources)
     pending_out = None
     if result.pending_action:

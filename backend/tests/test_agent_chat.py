@@ -181,7 +181,7 @@ def test_chat_creates_pre_registration_only_after_yes(client, session_id, db):
     assert proposed.status_code == 200, proposed.text
     proposal = proposed.json()
     assert proposal["reply"] == (
-        f"Veux-tu créer un brouillon de préinscription pour la formation {program_code} ?"
+        f"Voulez-vous créer un brouillon de préinscription pour la formation {program_code} ?"
     )
     assert db.scalars(candidate_applications).all() == []
     db.rollback()
@@ -261,7 +261,7 @@ def test_chat_books_appointment_only_after_yes(client, session_id, db, applicati
     assert proposed.status_code == 200, proposed.text
     proposal = proposed.json()
     assert proposal["reply"] == (
-        f"Confirmes-tu la réservation du créneau n°{slot_id} "
+        f"Confirmez-vous la réservation du créneau n°{slot_id} "
         f"pour le dossier {reference} ?"
     )
     assert db.scalars(appointments).all() == []

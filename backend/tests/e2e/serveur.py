@@ -85,7 +85,7 @@ class SimulatedLLM(LLMClient):
         return super().chat(messages, tools, temperature)
 
 
-def sqlite_candidates(self, vector):
+def sqlite_candidates(self, vector, _ignored_sites):
     """Équivalent de `candidate_statement` sans pgvector : documents publiés, seuil et tri par similarité."""
     rows = self.db.execute(
         select(RagChunk, OfficialDocument.title)

@@ -44,6 +44,9 @@ flowchart LR
 3. **Corrections manuelles prioritaires.** Une formation saisie dans `data/catalogue.json` est verrouillée
    (`data_source = manual`) : la synchronisation ne l'écrase jamais.
 4. **Prudence.** Une formation n'est désactivée que si sa page répond 404 ou 410, jamais sur une coupure réseau.
+   Exception : l'accueil du site et les pages institutionnelles (`not_program_paths` dans `sources.py`) ne sont
+   jamais des formations ; une fiche créée à tort par une ancienne version est désactivée à la synchro suivante.
+   Les fichiers techniques (`.kml`, `.xml`, `.json`…) ne sont ni lus ni cités.
    Un site injoignable n'empêche pas la synchronisation des autres.
 5. **Respect des sites.** Le robot respecte `robots.txt`, s'identifie (`SmartCampusAI-bot`), envoie au plus une
    requête par seconde, ne télécharge ni PDF ni images, et visite au plus 150 pages par site.
@@ -85,18 +88,35 @@ python -m scripts.sync_sites --use-llm          # compléter avec le LLM (valeur
    - un site sans aucune page lisible (ISB) ou sans formation reconnue est signalé dans le journal (`partial`).
 3. Synchronisation réelle : 24 formations créées ; un 2ᵉ passage donne 24 « inchangées » (idempotent).
 
+## Le menu du site fait foi (ISB, ISA, 2I2S, 01/01/2027)
+
+Ces sites gardent en ligne des pages oubliées : brouillons (`/__trashed/`), anciennes versions (`…-old/`), formations
+de l'IIT recopiées sur isa.tn, site 2I2S en double sous `/public/`. Avec `menu_only=True` (`sources.py`) :
+
+- une formation n'est créée que si sa page est liée depuis l'accueil ; les autres ne sont pas non plus citées par le chat ;
+- une formation retirée du menu est désactivée, sauf si le menu est illisible ou si plus aucune formation n'est
+  reconnue : dans ce cas rien ne change et le journal le signale ;
+- `stale_url_parts` liste les adresses périmées à ne jamais lire.
+
+Résultat sur les vrais sites : 13 formations à l'ISB, 1 à l'ISA, 1 à 2I2S, soit exactement les menus.
+
+Le chatbot lit ces mêmes pages du menu : voir `rag-recherche-reponse.md`, partie 9.
+
 ## Limites connues
 
-- **ISB** : protection anti-robot. Aucune donnée n'est récupérée ni inventée. Solutions à étudier au sprint 2 :
-  demander à l'ISB un export (ou l'autorisation du robot), sinon saisie dans `data/catalogue.json` avec `source_url`.
-- La **durée** des licences et du cycle ingénieur n'est pas écrite sur iit.tn : elle reste vide (affichée « non précisée »).
+- **ISB** : le site bloquait le robot en novembre 2026 ; il répond depuis le 01/01/2027. S'il se ferme à nouveau, la
+  synchronisation le signale et ne modifie rien.
+- **Conditions de bac** publiées pour une partie des formations seulement : 2 licences sur 6 à l'ISB, la licence de
+  2I2S ; aucune section précisée pour l'architecture (ISA).
+- La **durée** des licences et du cycle ingénieur n'est pas écrite sur iit.tn (elle l'est sur les trois autres sites) : elle reste vide (affichée « non précisée »).
 - Les pages en prose (ex. génie mécanique) n'ont pas de liste de débouchés : le champ reste vide ; certaines listes
   contiennent des phrases longues ou un intertitre (ex. « Perspectives » sur isa.tn).
 - Une page listant plusieurs formations (ex. « Mastère », « Mastères ») produit **une seule** fiche.
 - Les frais de l'ISA et de 2I2S ne sont pas affichés sur leurs pages de formation.
-- Les pages IIT et ISA décrivent les mêmes filières de génie : les deux établissements apparaissent (codes distincts).
+- L'architecture apparaît deux fois : sur iit.tn et sur isa.tn (codes distincts).
 
 ## Améliorer l'extracteur
 
 Procédure pour toute formation manquée ou mal lue : enregistrer la page HTML réelle dans
-`backend/tests/fixtures/sites/<site>/reel/`, ajouter un test, ajuster l'extracteur, relancer `--dry-run`.
+`backend/tests/fixtures/sites/<site>/reel/`, ajouter un test, ajuster l'extracteur, augmenter `EXTRACTOR_VERSION`
+(les pages déjà connues sont alors relues), relancer `--dry-run`.

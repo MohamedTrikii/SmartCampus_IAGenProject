@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -40,7 +40,7 @@ from app.db.models import OfficialDocument, Program, RagChunk, User, UserRole
 from app.db.models_rules import BusinessRule, RuleKind
 from app.db.models_workflow import AvailabilitySlot
 from app.services.appointments import SlotRejected, create_slot
-from scripts.ingest_rag import DEFAULT_INPUT, load_chunks, not_indexed_by_app
+from scripts.ingest_rag import DEFAULT_INPUTS, load_corpus, not_indexed_by_app
 
 # Pages du corpus qui ne sont pas du contenu officiel : jamais publiées par ce script.
 NOT_PUBLISHED = ("/page-d-exemple/",)  # page d'exemple de WordPress, laissée sur le site de l'IIT
@@ -205,11 +205,11 @@ def indexed_chunks(db: Session) -> int:
         not_indexed_by_app())) or 0
 
 
-def default_indexer(input_path: Path) -> str:
+def default_indexer(input_paths: Sequence[Path]) -> str:
     """Calcule les embeddings E5 et remplace le corpus (scripts.ingest_rag) ; ~2 Go de mémoire en plus."""
     from scripts.ingest_rag import ingest
 
-    report = ingest(input_path)
+    report = ingest(input_paths)
     return f"{report['chunks']} passages indexés avec {report['embedding_model']}"
 
 
@@ -220,8 +220,8 @@ def prepare_demo(
     publish: bool = False,
     index: bool = True,
     dry_run: bool = False,
-    input_path: Path = DEFAULT_INPUT,
-    indexer: Callable[[Path], str] = default_indexer,
+    input_paths: Sequence[Path] = DEFAULT_INPUTS,
+    indexer: Callable[[Sequence[Path]], str] = default_indexer,
 ) -> DemoReport:
     report = DemoReport()
     documents = corpus_documents(chunks)
@@ -251,7 +251,7 @@ def prepare_demo(
         report.index_message = "serait recalculé (--dry-run)"
     else:
         try:
-            report.index_message = indexer(input_path)
+            report.index_message = indexer(input_paths)
         except (RuntimeError, ImportError) as error:  # sentence-transformers absent, base sans pgvector…
             report.index_message = f"échec : {error}"
         report.chunks_indexed = indexed_chunks(db)
@@ -275,7 +275,8 @@ def prepare_demo(
                                "le script sans --dry-run (compte admin créé par scripts.seed).")
     if report.eligibility_rules == 0:
         report.warnings.append("Aucune règle d'éligibilité : toutes les formations seront « conditions non renseignées » dans "
-                               "l'orientation. Elles doivent être saisies par un responsable académique (/rules).")
+                               "l'orientation. Un responsable académique doit valider celles lues sur les sites "
+                               "(Gestion → Règles d'orientation).")
     if settings.demo_candidate_password == "Candidat123!" or settings.admin_password == "Admin123!":
         report.warnings.append("Mots de passe de démo par défaut : changez-les dans .env hors poste de développement.")
     return report
@@ -308,7 +309,8 @@ def main() -> None:
     parser.add_argument("--synchro", action="store_true", help="synchronise d'abord le catalogue (réseau)")
     parser.add_argument("--sans-index", action="store_true", help="ne calcule pas les embeddings")
     parser.add_argument("--dry-run", action="store_true", help="n'enregistre rien")
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="fichier JSONL des passages")
+    parser.add_argument("--input", type=Path, nargs="+", default=list(DEFAULT_INPUTS),
+                        help="fichiers JSONL des passages (tous à la fois : ils remplacent le corpus)")
     args = parser.parse_args()
 
     from app.db.session import SessionLocal
@@ -323,10 +325,10 @@ def main() -> None:
 
         print(sync_report(sync_from_settings("demo")))
 
-    chunks = load_chunks(args.input)
+    chunks = load_corpus(args.input)
     with SessionLocal() as db:
         report = prepare_demo(db, chunks=chunks, publish=args.publier, index=not args.sans_index,
-                              dry_run=args.dry_run, input_path=args.input)
+                              dry_run=args.dry_run, input_paths=args.input)
     print(format_report(report, args.dry_run))
     sys.exit(0)
 

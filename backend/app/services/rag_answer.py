@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 
 from app.core.config import settings
+from app.domain.grounding import check_reply
+from app.domain.schools import named_schools
 from app.llm.client import LLMClient, LLMUnavailable
 from app.llm.language import detect_language
 from app.services.semantic_search import SearchPassage, SemanticSearchService
@@ -41,7 +43,12 @@ def search_query(question: str, llm: LLMClient) -> str:
         log.warning("Reformulation indisponible : recherche avec la question d'origine")
         return question
     lines = rewritten.splitlines()
-    return lines[0].strip() if lines and lines[0].strip() else question
+    query = lines[0].strip() if lines else ""
+    if not query:
+        return question
+    # la reformulation perd parfois le nom de l'école, dont la recherche a besoin pour écarter les autres sites
+    lost = [school for school in named_schools(question) if school not in named_schools(query)]
+    return f"{query} ({', '.join(lost)})" if lost else query
 
 
 def _tokens(text: str) -> list[str]:
@@ -174,8 +181,12 @@ class RagAnswerService:
             return ""
 
         answer = re.sub(r"\[(\d+)\]", validate_reference, result.content).strip()
+        checked = check_reply(answer, messages, detect_language(question))
+        answer = checked.text
+        if checked.removed:
+            log.warning("%d chiffre(s) absent(s) des sources retiré(s) de la réponse", len(checked.removed))
         model, latency_ms = getattr(result, "model", None), getattr(result, "latency_ms", None)
-        if not cited:
-            # le modèle n'a cité aucun passage : la réponse n'est pas adossée aux documents
+        if not cited or checked.removed:
+            # aucun passage cité, ou un chiffre inventé : la réponse n'est pas adossée aux documents
             return RagAnswer(answer, passages, False, model, latency_ms)
         return RagAnswer(answer, passages, True, model, latency_ms)

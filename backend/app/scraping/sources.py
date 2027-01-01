@@ -21,6 +21,13 @@ class SiteSource:
         "/actualite", "/actualites", "/news", "/blog", "/evenement", "/event", "/galerie",
         "/wp-content/", "?", "#", "mailto:", "tel:", "/en/", "/ar/",
     )
+    # pages institutionnelles qui citent des formations sans en être une (l'accueil du site est toujours exclu)
+    not_program_paths: tuple[str, ...] = ()
+    # True : seules les formations liées depuis l'accueil sont proposées. Ces sites gardent en ligne d'anciennes
+    # pages oubliées, absentes du menu (brouillons, doublons, formations d'un autre établissement).
+    menu_only: bool = False
+    # pages périmées, doublons ou techniques propres à ce site : ni lues ni citées
+    stale_url_parts: tuple[str, ...] = ()
     max_pages: int = 150
     # False pour un site « vitrine » de groupe (NAU) : ses pages sont gardées pour le RAG, sans formations attendues
     expects_programs: bool = True
@@ -36,6 +43,7 @@ SITES: list[SiteSource] = [
             "prepa", "licence", "filieres-ingenieur", "genie", "mastere", "architecture",
             "reseaux", "big-data", "systemes", "logiciel",
         ),
+        not_program_paths=("/groupe-nau",),
     ),
     SiteSource(
         institution_code="ISB",
@@ -43,12 +51,17 @@ SITES: list[SiteSource] = [
         city=None,
         base_url="https://isb.tn/",
         program_url_hints=("licence", "master", "mastere", "mba", "formation", "programme", "bachelor"),
+        menu_only=True,
+        not_program_paths=("/licences-program", "/program"),  # listes de formations
+        stale_url_parts=("__trashed", "old/", "-copy/", "/login/", "/password-recovery/", "/clients/", "/submissions/",
+                         "/test/", "/h/", "/progra/", "/home-francais/"),
     ),
     SiteSource(
         institution_code="ISA",
         institution_name="IIT Section of Architecture",
         base_url="https://isa.tn/",
         program_url_hints=("architecture", "formation", "programme", "cycle"),
+        menu_only=True,  # les pages « génie » et « prépa » y décrivent l'IIT et ne sont plus dans le menu
     ),
     SiteSource(
         institution_code="2I2S",
@@ -56,6 +69,8 @@ SITES: list[SiteSource] = [
         city=None,
         base_url="https://2i2s.tn/",
         program_url_hints=("licence", "master", "mastere", "formation", "programme", "ingenieur", "bts"),
+        menu_only=True,
+        stale_url_parts=("/public/",),  # tout le site existe en double sous /public/
     ),
     SiteSource(
         institution_code="NAU",

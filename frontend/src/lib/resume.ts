@@ -8,10 +8,10 @@ import { loginHref, safeNext } from "./navigation";
 export type Demarche = "preinscription" | "rendez_vous" | "entretien" | "suivi";
 
 export const DEMARCHE_LABELS: Record<Demarche, string> = {
-  preinscription: "faire ta préinscription",
+  preinscription: "faire votre préinscription",
   rendez_vous: "prendre un rendez-vous",
   entretien: "passer le QCM ou l'entretien",
-  suivi: "suivre ton dossier",
+  suivi: "suivre votre dossier",
 };
 
 /** Libellé d'une démarche ; valeur inconnue (backend plus récent) : formulation générale. */

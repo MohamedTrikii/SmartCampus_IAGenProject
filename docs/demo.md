@@ -25,8 +25,8 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
 ## D'où viennent les données
 
 - **Formations** : sites officiels (`scripts.sync_sites`, voir `synchro-catalogue.md`).
-- **Documents officiels** : une fiche par page ou PDF de `data/processed/iit_documents_chunked.jsonl` (corpus
-  extrait des sites). La fiche est reliée à ses passages par l'URL : c'est la jointure utilisée par la recherche du
+- **Documents officiels** : une fiche par page ou PDF des fichiers `data/processed/iit_documents_chunked.jsonl`
+  (IIT) et `ecoles_documents_chunked.jsonl` (ISB, ISA, 2I2S), extraits des sites. La fiche est reliée à ses passages par l'URL : c'est la jointure utilisée par la recherche du
   chat (`app/services/semantic_search.py`). La page d'exemple de WordPress (`/page-d-exemple/`) n'est jamais publiée.
 - **Comptes** : `ADMIN_EMAIL` / `ADMIN_PASSWORD` et `DEMO_CANDIDATE_EMAIL` / `DEMO_CANDIDATE_PASSWORD` du `.env`.
   Les valeurs par défaut sont des valeurs de démo : à changer hors poste de développement.
@@ -38,7 +38,7 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
 ## Ce que le script ne fait pas
 
 - **Règles d'éligibilité** : jamais créées par le script. Sans règle, l'orientation range toutes les
-  formations sous « conditions non renseignées » : un responsable académique doit saisir les vraies conditions (`/rules`).
+  formations sous « conditions non renseignées » : un responsable académique doit valider les conditions dans *Gestion → Règles d'orientation*.
 - **Décisions officielles** : aucune préinscription, aucun statut de dossier n'est créé. Pour réserver un
   créneau, le dossier du candidat doit être « prêt pour un entretien » (`prete_entretien`) : il y passe après le
   QCM, une fois la synthèse générée (`app/domain/workflow.py`). Le script ne force pas ce statut.

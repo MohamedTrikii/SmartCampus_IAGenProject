@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   Application,
+  attachmentTypeLabel,
   buildAcademic,
   canChangeProgram,
   canSubmit,
+  CONSENT_TEXT,
   CONSENT_VERSION,
   EMPTY_ACADEMIC,
   nextStep,
+  restoreAcademic,
   statusLabel,
   submissionBody,
 } from "./preinscription";
@@ -38,6 +41,21 @@ describe("préinscription (SA-89)", () => {
 
   it("la version du consentement tient dans la colonne (20 caractères)", () => {
     expect(CONSENT_VERSION.length).toBeLessThanOrEqual(20);
+  });
+
+  it("le consentement cite les pièces jointes", () => {
+    for (const piece of ["relevé de notes", "diplôme", "pièce d'identité", "photo"]) expect(CONSENT_TEXT).toContain(piece);
+    expect(attachmentTypeLabel("releve_notes")).toBe("Relevé de notes");
+  });
+
+  it("reprend les informations enregistrées, sinon les réponses de l'orientation", () => {
+    const orientation = { ...EMPTY_ACADEMIC, current_level: "Terminale" };
+    expect(restoreAcademic(null, orientation)).toEqual(orientation);
+    expect(restoreAcademic({ current_level: "Bac obtenu", bac_average: "14.50" }, orientation)).toEqual({
+      ...EMPTY_ACADEMIC,
+      current_level: "Bac obtenu",
+      bac_average: "14.50",
+    });
   });
 
   it("accepte une moyenne avec virgule et des champs facultatifs vides", () => {

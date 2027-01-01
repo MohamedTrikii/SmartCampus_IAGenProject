@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import RoleGuard from "@/components/RoleGuard";
+import { attachmentTypeLabel } from "@/lib/preinscription";
 import {
   allowedApplicationTargets,
   allowedEquivalenceTargets,
+  ApplicationAttachmentItem,
   ApplicationItem,
   canDecideEquivalenceReport,
   changeApplicationStatus,
@@ -14,6 +16,7 @@ import {
   EquivalenceItem,
   EquivalenceReportItem,
   fetchApplicationHistory,
+  fetchApplicationAttachments,
   fetchApplications,
   fetchCompetencyReports,
   fetchEquivalenceHistory,
@@ -21,6 +24,7 @@ import {
   fetchEquivalences,
   fetchPrograms,
   generateEquivalenceReport,
+  downloadApplicationAttachmentFile,
   ProgramItem,
   requiresDecisionComment,
   StatusHistoryItem,
@@ -87,6 +91,8 @@ export default function GestionDossiersPage() {
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [selectedAppRef, setSelectedAppRef] = useState<string>("");
   const [appHistory, setAppHistory] = useState<StatusHistoryItem[]>([]);
+  const [appAttachments, setAppAttachments] = useState<ApplicationAttachmentItem[]>([]);
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number>();
 
   const [equivalences, setEquivalences] = useState<EquivalenceItem[]>([]);
   const [selectedEqRef, setSelectedEqRef] = useState<string>("");
@@ -168,6 +174,14 @@ export default function GestionDossiersPage() {
   }, [user, selectedAppRef]);
 
   useEffect(() => {
+    setAppAttachments([]);
+    if (!user || !selectedAppRef) return;
+    fetchApplicationAttachments(selectedAppRef)
+      .then(setAppAttachments)
+      .catch((e: Error) => setError(e.message));
+  }, [user, selectedAppRef]);
+
+  useEffect(() => {
     if (!user || !selectedEqRef) {
       setEqHistory([]);
       setEqReports([]);
@@ -224,6 +238,25 @@ export default function GestionDossiersPage() {
       setError(e instanceof Error ? e.message : "Impossible de mettre à jour le statut.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const onDownloadApplicationAttachment = async (attachment: ApplicationAttachmentItem) => {
+    if (!selectedApp) return;
+    setDownloadingAttachmentId(attachment.id);
+    setError(undefined);
+    try {
+      const blob = await downloadApplicationAttachmentFile(selectedApp.reference, attachment.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.original_name;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Impossible de télécharger la pièce.");
+    } finally {
+      setDownloadingAttachmentId(undefined);
     }
   };
 
@@ -485,6 +518,29 @@ export default function GestionDossiersPage() {
                     {selectedApp.reviewer_comment && (
                       <p className="description-box">Dernier commentaire : {selectedApp.reviewer_comment}</p>
                     )}
+
+                    <div className="course-editor">
+                      <h4>Pièces justificatives</h4>
+                      {appAttachments.length === 0 ? (
+                        <p className="muted">Aucune pièce justificative déposée.</p>
+                      ) : (
+                        <ul>
+                          {appAttachments.map((attachment) => (
+                            <li key={attachment.id}>
+                              {attachmentTypeLabel(attachment.doc_type)} · {attachment.original_name}{" "}
+                              <button
+                                type="button"
+                                className="link-inline"
+                                disabled={downloadingAttachmentId === attachment.id}
+                                onClick={() => void onDownloadApplicationAttachment(attachment)}
+                              >
+                                {downloadingAttachmentId === attachment.id ? "Téléchargement…" : "Télécharger"}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
 
                     {linkedCompForApp && (
                       <div className="course-editor">

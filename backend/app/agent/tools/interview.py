@@ -84,8 +84,8 @@ def _resolve_session(
     params=StartInterviewParams,
     kind=ToolKind.action,  # crée une session d'entretien : jamais sans l'accord du candidat (SA-63)
     roles=SIGNED_IN,
-    confirmation="Je lance ton entretien pour la formation {program_code} ({num_questions} question(s)). "
-    "Tu confirmes ? (oui / non)",
+    confirmation="Je lance votre entretien pour la formation {program_code} ({num_questions} question(s)). "
+    "Confirmez-vous ? (oui / non)",
 )
 def start_interview(context: ToolContext, params: StartInterviewParams) -> dict:
     if context.user is None:

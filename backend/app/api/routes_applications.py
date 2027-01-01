@@ -1,21 +1,39 @@
 from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from pypdf import PdfReader
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbDep, require_roles
+from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.models import Program, User, UserRole
-from app.db.models_workflow import Application, ApplicationStatus, Appointment, AppointmentStatus, StatusHistory
+from app.db.models_workflow import (
+    Application,
+    ApplicationStatus,
+    Appointment,
+    AppointmentStatus,
+    Attachment,
+    StatusHistory,
+)
 from app.domain.workflow import CANDIDAT, RESP_ENTRETIEN, RESPONSABLE, TransitionError, change_status
 from app.services.applications import create_application
 from app.services.candidate_profile import AcademicInfo, save_academic_info
 
 router = APIRouter(prefix="/applications", tags=["préinscriptions"])
+# à changer avec CONSENT_VERSION (frontend/src/lib/preinscription.ts) à chaque modification du texte
+APPLICATION_CONSENT_VERSION = "projet-2027-02"
+MAX_APPLICATION_ATTACHMENT_BYTES = 10 * 1024 * 1024
+MAX_APPLICATION_ATTACHMENTS = 10  # limite technique par dossier (espace disque), pas une règle de l'établissement
+EDITABLE_APPLICATION_STATUSES = (ApplicationStatus.brouillon, ApplicationStatus.complement_demande)
 
 CandidateDep = Annotated[User, Depends(require_roles(UserRole.candidate))]
 MANAGER_ROLES = (
@@ -47,9 +65,35 @@ class ApplicationCreate(ProgramChoice):
 
 
 class ApplicationSubmit(ProgramChoice):
-    academic: AcademicInfo | None = None  # enregistré avec le consentement, jamais avant (SA-89)
+    academic: AcademicInfo | None = None  # profil candidat finalisé à la soumission
     consent: Literal[True]
     consent_text_version: str = Field(min_length=1, max_length=20)
+
+
+class ApplicationDraftUpdate(BaseModel):
+    consent_for_draft: Literal[True]
+    consent_text_version: str = Field(min_length=1, max_length=20)
+    academic: AcademicInfo = Field(default_factory=AcademicInfo)
+
+
+class ApplicationAttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    doc_type: str
+    original_name: str
+    mime_type: str | None
+    size_bytes: int | None
+    uploaded_at: datetime
+
+
+class ApplicationDraftOut(BaseModel):
+    reference: str
+    status: ApplicationStatus
+    academic: AcademicInfo | None
+    draft_consent_given_at: datetime | None
+    draft_consent_text_version: str | None
+    attachments: list[ApplicationAttachmentOut]
 
 
 class ApplicationStatusChange(BaseModel):
@@ -203,6 +247,91 @@ def _visible_application(db, reference: str, user: User, *, lock: bool = False) 
     return application
 
 
+def _visible_application_with_attachments(db, reference: str, user: User) -> Application:
+    application = _visible_application(db, reference, user)
+    if user.role != UserRole.candidate and application.status == ApplicationStatus.brouillon:
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND,
+            "Dossier de préinscription introuvable.",
+            "APPLICATION_NOT_FOUND",
+        )
+    return application
+
+
+def _ensure_editable(application: Application) -> None:
+    if application.status not in EDITABLE_APPLICATION_STATUSES:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Le dossier ne peut plus être modifié à ce stade.",
+            "APPLICATION_NOT_EDITABLE",
+        )
+
+
+def _application_draft_out(db, application: Application) -> ApplicationDraftOut:
+    attachments = db.scalars(
+        select(Attachment)
+        .where(Attachment.application_id == application.id)
+        .order_by(Attachment.uploaded_at, Attachment.id)
+    ).all()
+    return ApplicationDraftOut(
+        reference=application.reference,
+        status=application.status,
+        academic=AcademicInfo.model_validate(application.academic_data) if application.academic_data else None,
+        draft_consent_given_at=application.draft_consent_given_at,
+        draft_consent_text_version=application.draft_consent_text_version,
+        attachments=attachments,
+    )
+
+
+def _application_attachment_path(attachment: Attachment) -> Path:
+    root = Path(settings.upload_dir).resolve()
+    path = (root / attachment.storage_path).resolve()
+    try:
+        path.relative_to(root)
+    except ValueError as exc:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND") from exc
+    return path
+
+
+def _detect_application_attachment(content: bytes) -> tuple[str, str]:
+    if content.startswith(b"%PDF-"):
+        try:
+            encrypted = PdfReader(BytesIO(content), strict=False).is_encrypted
+        except Exception as exc:  # un PDF abîmé fait aussi lever AttributeError, LimitReachedError… à pypdf
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Le PDF est illisible.",
+                "INVALID_DOCUMENT",
+            ) from exc
+        if encrypted:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Le PDF est protégé par mot de passe.",
+                "PDF_ENCRYPTED",
+            )
+        return "application/pdf", ".pdf"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png", ".png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", ".jpg"
+    raise ApiError(
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+        "Le fichier doit être un PDF, un PNG ou un JPEG valide.",
+        "UNSUPPORTED_DOCUMENT",
+    )
+
+
+def _clean_original_filename(filename: str | None, extension: str) -> str:
+    name = (filename or "document").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name:
+        name = "document"
+    expected_extensions = {".jpg", ".jpeg"} if extension == ".jpg" else {extension}
+    if Path(name).suffix.lower() not in expected_extensions:
+        stem = Path(name).stem or "document"
+        name = f"{stem}{extension}"
+    return name[:255]
+
+
 @router.get("", response_model=list[ApplicationOut])
 def list_applications(
     db: DbDep,
@@ -235,6 +364,177 @@ def list_applications(
 @router.get("/{reference}", response_model=ApplicationOut)
 def get_application(reference: str, db: DbDep, user: CurrentUser) -> ApplicationOut:
     return _out(db, _visible_application(db, reference, user))
+
+
+@router.get("/{reference}/draft", response_model=ApplicationDraftOut)
+def get_application_draft(reference: str, db: DbDep, candidate: CandidateDep) -> ApplicationDraftOut:
+    application = _own_application(db, reference, candidate)
+    return _application_draft_out(db, application)
+
+
+@router.patch("/{reference}/program", response_model=ApplicationOut)
+def update_application_program(
+    reference: str,
+    payload: ProgramChoice,
+    db: DbDep,
+    candidate: CandidateDep,
+) -> ApplicationOut:
+    application = _own_application(db, reference, candidate, lock=True)
+    if application.status != ApplicationStatus.brouillon:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "La formation ne peut être modifiée que dans un brouillon.",
+            "APPLICATION_PROGRAM_LOCKED",
+        )
+    program_id = _chosen_program_id(db, payload)
+    if program_id is None:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Une formation doit être choisie.",
+            "PROGRAM_REQUIRED",
+        )
+    application.program_id = program_id
+    db.commit()
+    db.refresh(application)
+    return _out(db, application)
+
+
+@router.patch("/{reference}/draft", response_model=ApplicationDraftOut)
+def update_application_draft(
+    reference: str,
+    payload: ApplicationDraftUpdate,
+    db: DbDep,
+    candidate: CandidateDep,
+) -> ApplicationDraftOut:
+    application = _own_application(db, reference, candidate, lock=True)
+    _ensure_editable(application)
+    if payload.consent_text_version != APPLICATION_CONSENT_VERSION:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "La version du consentement n'est pas valide.",
+            "CONSENT_VERSION_INVALID",
+        )
+
+    if application.draft_consent_text_version != payload.consent_text_version:
+        application.draft_consent_given_at = datetime.now(timezone.utc)
+        application.draft_consent_text_version = payload.consent_text_version
+    application.academic_data = payload.academic.model_dump(mode="json", exclude_none=True)
+    db.commit()
+    db.refresh(application)
+    return _application_draft_out(db, application)
+
+
+@router.get("/{reference}/attachments", response_model=list[ApplicationAttachmentOut])
+def list_application_attachments(reference: str, db: DbDep, user: CurrentUser):
+    application = _visible_application_with_attachments(db, reference, user)
+    return db.scalars(
+        select(Attachment)
+        .where(Attachment.application_id == application.id)
+        .order_by(Attachment.uploaded_at, Attachment.id)
+    ).all()
+
+
+@router.post("/{reference}/attachments", response_model=ApplicationDraftOut, status_code=status.HTTP_201_CREATED)
+async def upload_application_attachment(
+    reference: str,
+    db: DbDep,
+    candidate: CandidateDep,
+    doc_type: Annotated[Literal["releve_notes", "diplome", "identite", "photo"], Form()],
+    file: Annotated[UploadFile, File()],
+) -> ApplicationDraftOut:
+    application = _own_application(db, reference, candidate, lock=True)
+    _ensure_editable(application)
+    if application.draft_consent_text_version != APPLICATION_CONSENT_VERSION:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Le consentement à la sauvegarde du brouillon est requis avant l'ajout de pièces.",
+            "DRAFT_CONSENT_REQUIRED",
+        )
+    count = db.scalar(
+        select(func.count()).select_from(Attachment).where(Attachment.application_id == application.id)
+    )
+    if count >= MAX_APPLICATION_ATTACHMENTS:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            f"Le dossier contient déjà {MAX_APPLICATION_ATTACHMENTS} pièces : retirez-en une pour en ajouter une autre.",
+            "ATTACHMENT_LIMIT_REACHED",
+        )
+
+    content = await file.read(MAX_APPLICATION_ATTACHMENT_BYTES + 1)
+    if len(content) > MAX_APPLICATION_ATTACHMENT_BYTES:
+        raise ApiError(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Le fichier dépasse 10 Mo.", "DOCUMENT_TOO_LARGE")
+    mime_type, extension = _detect_application_attachment(content)
+    original_name = _clean_original_filename(file.filename, extension)
+    storage_path = Path("applications") / str(application.id) / f"{uuid4().hex}{extension}"
+    attachment = Attachment(
+        application_id=application.id,
+        doc_type=doc_type,
+        original_name=original_name,
+        storage_path=storage_path.as_posix(),
+        mime_type=mime_type,
+        size_bytes=len(content),
+    )
+    db.add(attachment)
+    db.flush()
+    path = Path(settings.upload_dir) / storage_path
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        db.commit()
+    except OSError as exc:
+        db.rollback()
+        path.unlink(missing_ok=True)
+        raise ApiError(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Échec de l'enregistrement de la pièce.",
+            "DOCUMENT_STORAGE_FAILED",
+        ) from exc
+    except SQLAlchemyError:
+        db.rollback()
+        path.unlink(missing_ok=True)
+        raise
+    db.refresh(application)
+    return _application_draft_out(db, application)
+
+
+@router.get("/{reference}/attachments/{attachment_id}")
+def download_application_attachment(reference: str, attachment_id: int, db: DbDep, user: CurrentUser):
+    application = _visible_application_with_attachments(db, reference, user)
+    attachment = db.scalar(
+        select(Attachment).where(
+            Attachment.id == attachment_id,
+            Attachment.application_id == application.id,
+        )
+    )
+    if attachment is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
+    path = _application_attachment_path(attachment)
+    if not path.is_file():
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
+    return FileResponse(
+        path,
+        media_type=attachment.mime_type or "application/octet-stream",
+        filename=attachment.original_name,
+    )
+
+
+@router.delete("/{reference}/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_application_attachment(reference: str, attachment_id: int, db: DbDep, candidate: CandidateDep):
+    application = _own_application(db, reference, candidate, lock=True)
+    _ensure_editable(application)
+    attachment = db.scalar(
+        select(Attachment).where(
+            Attachment.id == attachment_id,
+            Attachment.application_id == application.id,
+        )
+    )
+    if attachment is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
+    path = _application_attachment_path(attachment)
+    db.delete(attachment)
+    db.commit()
+    path.unlink(missing_ok=True)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{reference}/history", response_model=list[ApplicationStatusHistoryOut])
@@ -309,6 +609,12 @@ def submit_application(
     candidate: CandidateDep,
 ) -> ApplicationOut:
     application = _own_application(db, reference, candidate, lock=True)
+    if payload.consent_text_version != APPLICATION_CONSENT_VERSION:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "La version du consentement n'est pas valide.",
+            "CONSENT_VERSION_INVALID",
+        )
 
     program_id = _chosen_program_id(db, payload)
     if program_id is not None and program_id != application.program_id:
@@ -340,8 +646,12 @@ def submit_application(
             "APPLICATION_SUBMISSION_REJECTED",
         ) from exc
 
-    if payload.academic is not None:
-        save_academic_info(db, user_id=candidate.id, info=payload.academic)
+    academic = payload.academic
+    if academic is None and application.academic_data:
+        academic = AcademicInfo.model_validate(application.academic_data)
+    if academic is not None:
+        application.academic_data = academic.model_dump(mode="json", exclude_none=True)
+        save_academic_info(db, user_id=candidate.id, info=academic)
 
     result = _out(db, application)
     db.commit()
