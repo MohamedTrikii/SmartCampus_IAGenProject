@@ -28,6 +28,7 @@ Choisir ensuite **une** façon de démarrer :
 | `.\demarrer.bat -Fake` | simulées, instantanées | montrer les écrans sur un petit poste |
 | `.\demarrer.bat -Modele qwen2.5:3b` | vrai modèle, **sans** documents officiels | essayer le chat |
 | `.\demarrer.bat -Modele qwen2.5:3b -Rag` | vrai modèle, **avec** sources officielles | la démo complète |
+| ajouter `-Voix` | message vocal dans le chat ([détails](message-vocal.md)) | dicter en français ou en tunisien |
 
 Le premier lancement construit les images (5 à 10 minutes), puis lit les formations sur les sites officiels (environ
 10 minutes). Le script crée le fichier `.env` et ouvre l'application à la fin.
@@ -213,6 +214,8 @@ Après la démo, republier le document de l'étape 10.
 - **ISB** : son site bloque la lecture automatique, donc ses formations manquent au catalogue.
 - **Conditions d'accès** : aucune n'est fournie. L'orientation ne peut pas dire si un profil convient tant qu'un
   responsable ne les a pas saisies.
-- **Pas encore disponible** : emails et relances, message vocal, report ou annulation d'un rendez-vous, dépôt des pièces
-  de préinscription, écran candidat pour les équivalences, « mot de passe oublié ».
+- **Pas encore disponible** : report ou annulation d'un rendez-vous, écran candidat pour les équivalences,
+  « mot de passe oublié ».
+- **Emails** : non envoyés tant que `SMTP_HOST` est vide dans `.env` ; les messages et relances restent visibles dans
+  *Mon espace* ([détails](suivi-candidat.md)).
 - **Texte de consentement** : rédigé par l'équipe. TODO : le faire valider par l'établissement avant tout usage réel.

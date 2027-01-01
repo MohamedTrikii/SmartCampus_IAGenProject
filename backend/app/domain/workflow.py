@@ -11,6 +11,7 @@ from enum import Enum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.models import Program, User
 from app.db.models_workflow import (
     Application,
     ApplicationStatus as A,
@@ -22,8 +23,10 @@ from app.db.models_workflow import (
     EquivalenceReportStatus as ER,
     EquivalenceRequest,
     EquivalenceStatus as E,
+    Notification,
     StatusHistory,
 )
+from app.domain.messages import format_appointment, status_message
 
 # Acteurs logiques (le rôle technique de l'utilisateur est vérifié par l'API avant l'appel)
 CANDIDAT = "candidat"
@@ -153,8 +156,7 @@ def change_status(
         if new_status == A.refusee and not (comment and comment.strip()):
             raise TransitionError("Un commentaire est obligatoire pour refuser un dossier de préinscription")
         if actor == CANDIDAT:
-            entity.last_candidate_activity_at = now
-            entity.reminder_count = 0
+            record_candidate_activity(entity)
     if isinstance(entity, EquivalenceRequest):
         if new_status == E.soumise:
             has_transcript = db.scalar(
@@ -198,7 +200,31 @@ def change_status(
     )
     entity.status = new_status
     db.add(history)
+    if isinstance(entity, Application):
+        _notify_candidate(db, entity, comment)
     return history
+
+
+def record_candidate_activity(application: Application) -> None:
+    """Toute action du candidat sur son dossier arrête les relances en cours (P6)."""
+    application.last_candidate_activity_at = datetime.now(timezone.utc)
+    application.reminder_count = 0
+
+
+def _notify_candidate(db: Session, application: Application, comment: str | None) -> None:
+    """Prévient le candidat de la nouvelle étape : une seule règle pour l'API, l'agent et les tâches planifiées."""
+    appointment = ""
+    if application.status == A.entretien_planifie:
+        row = db.scalar(select(Appointment).where(Appointment.application_id == application.id)
+                        .order_by(Appointment.created_at.desc()).limit(1))
+        appointment = format_appointment(row.starts_at, row.location) if row else ""
+    candidate = db.get(User, application.candidate_id)
+    program = db.get(Program, application.program_id) if application.program_id else None
+    message = status_message(application.status, reference=application.reference, name=candidate.full_name,
+                             program=program.name if program else None, comment=comment, appointment=appointment)
+    if message:
+        kind, subject, body = message
+        db.add(Notification(user_id=candidate.id, application_id=application.id, type=kind, subject=subject, body=body))
 
 
 def make_reference(prefix: str, sequence: int, year: int | None = None) -> str:

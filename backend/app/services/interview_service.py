@@ -19,7 +19,7 @@ from app.domain.interview_engine import (
     evaluate_interview_session,
     process_answer,
 )
-from app.domain.workflow import AGENT_IA, CANDIDAT, change_status
+from app.domain.workflow import AGENT_IA, CANDIDAT, change_status, record_candidate_activity
 from app.llm.client import LLMClient
 
 
@@ -54,6 +54,7 @@ def start_or_resume_session(
         if application.program_id != program.id:
             raise ProgramMismatch("Le QCM doit porter sur la formation choisie dans votre dossier.")
         num_questions = max(num_questions, MIN_DOSSIER_QUESTIONS)
+        record_candidate_activity(application)
     query = select(InterviewSession).where(
         InterviewSession.candidate_id == candidate.id,
         InterviewSession.program_id == program.id,
@@ -111,6 +112,8 @@ def submit_answer_and_maybe_evaluate(
 ) -> tuple[dict, CompetencyReport | None]:
     """Enregistre la réponse ; lorsque l'entretien se termine, génère le rapport de compétences."""
     step = process_answer(session, answer_text, llm=llm, allow_follow_up=allow_follow_up)
+    if session.application_id is not None and (dossier := db.get(Application, session.application_id)) is not None:
+        record_candidate_activity(dossier)
     if step["action"] != "completed":
         return step, None
 

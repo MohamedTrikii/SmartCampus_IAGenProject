@@ -108,6 +108,16 @@ test("visiteur → chat → compte → préinscription → QCM → rendez-vous �
     await admin.context().close();
   });
 
+  await test.step("le candidat est prévenu dans son espace", async () => {
+    await candidatePage.goto("/mon-espace");
+    await expect(candidatePage.getByRole("heading", { name: "Notifications (2 nouvelles)" })).toBeVisible();
+    await candidatePage.getByText(`Dossier ${reference} : votre QCM est ouvert`).click();
+    await candidatePage.getByRole("button", { name: "Tout marquer comme lu" }).click();
+    await expect(candidatePage.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
+    await candidatePage.getByRole("link", { name: "Ouvrir" }).click();
+    await expect(candidatePage).toHaveURL(/\/qcm$/);
+  });
+
   await test.step("le candidat répond au QCM", async () => {
     await candidatePage.goto("/qcm");
     await candidatePage.getByRole("button", { name: "Commencer le QCM" }).click();

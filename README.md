@@ -86,6 +86,7 @@ puis ouvre http://localhost:3000.
 | `demarrer.bat -Fake` | LLM simulé : réponses instantanées, pour montrer l'interface |
 | `demarrer.bat -Modele qwen2.5:3b` | LLM réel avec ce modèle (téléchargé si absent ; sur CPU : ~7 s par réponse en 3B, plusieurs minutes en 7B) |
 | `demarrer.bat -Gpu` | GPU NVIDIA pour Ollama (`docker-compose.gpu.yml`) |
+| `demarrer.bat -Voix` | message vocal dans le chat, en français et en tunisien ([docs/message-vocal.md](docs/message-vocal.md)) |
 | `demarrer.bat -Rag` | installe le modèle E5 : le chat cite les documents officiels (environ 2 Go de mémoire en plus) ; sans cette option, il répond sans sources |
 | `demarrer.bat -Synchro` | relance la synchronisation du catalogue depuis les sites officiels |
 | `demarrer.bat -Arreter` | arrête les services (données conservées) |
