@@ -391,7 +391,7 @@ def test_chat_agent_conducts_interactive_interview(client, session_id, db):
         assert r1.status_code == 200, r1.text
         cid = r1.json()["conversation_id"]
         # start_interview est une action (SA-63) : le backend demande d'abord l'accord du candidat
-        assert "tu confirmes" in r1.json()["reply"].lower()
+        assert "confirmez-vous" in r1.json()["reply"].lower()
         assert db.scalar(select(InterviewSession.id)) is None
         db.rollback()
 

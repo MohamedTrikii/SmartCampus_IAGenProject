@@ -84,7 +84,7 @@ class SlotParams(BaseModel):
 
 @REGISTRY.tool("book_appointment", "Réserve un rendez-vous d'orientation", params=SlotParams,
                kind=ToolKind.action, roles=SIGNED_IN,
-               confirmation="Je réserve le créneau du {slot} : tu confirmes ?")
+               confirmation="Je réserve le créneau du {slot} : confirmez-vous ?")
 def book_appointment(context: ToolContext, params: SlotParams):
     ...  # appelle le service métier (SA-75) avec context.db et context.user
 ```
@@ -105,7 +105,7 @@ Outils disponibles (consultation ouverte aux visiteurs ; entretien réservé aux
 | `search_programs` | SA-65 | formations par établissement, niveau, mot-clé (sans casse ni accents), 10 au plus |
 | `get_program` | SA-65 | détail d'une formation ; **frais officiels seulement**, toujours présentés comme indicatifs ; codes proches proposés si le code est faux |
 | `evaluate_orientation` | SA-66 | applique les règles des responsables au profil : questions à poser, éligibilité par formation (avec la raison officielle), frais après remise ; retient le profil dans la conversation |
-| `start_interview` | SA-79 | **action** (`SIGNED_IN`) : démarre ou reprend un entretien interactif après confirmation du candidat (« Je lance ton entretien… Tu confirmes ? »), sélectionne/génère les questions et renvoie la question en cours |
+| `start_interview` | SA-79 | **action** (`SIGNED_IN`) : démarre ou reprend un entretien interactif après confirmation du candidat (« Je lance votre entretien… Confirmez-vous ? »), sélectionne/génère les questions et renvoie la question en cours |
 | `submit_interview_answer` | SA-79 / SA-80 | enregistre la réponse, gère la relance si réponse brève, avance à la question suivante et génère le rapport à la fin. Pas de confirmation à chaque réponse : il n'écrit que le message du candidat, dans une session qu'il a confirmée |
 | `get_interview_status` | SA-79 | consulte la progression de l'entretien en cours ou le bilan généré |
 
@@ -152,7 +152,7 @@ sequenceDiagram
     B->>L: conversation + outils autorisés
     L-->>B: demande book_appointment(slot)
     B->>B: contrôles (rôle, outil activé, paramètres) · journal « pending_confirmation »
-    B-->>C: « Je réserve le lundi 10h : tu confirmes ? » (rien n'est exécuté)
+    B-->>C: « Je réserve le lundi 10h : confirmez-vous ? » (rien n'est exécuté)
     C->>B: « ey behi »
     B->>B: le BACKEND reconnaît l'accord · refait tous les contrôles · exécute · journal « confirmed »
     B->>L: « le candidat a confirmé, résultat : … »

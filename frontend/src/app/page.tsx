@@ -20,7 +20,7 @@ const LANG_LABELS: Record<string, string> = { fr: "français", ar: "arabe", tn: 
 const WELCOME: ChatMessage = {
   role: "assistant",
   content:
-    "Ahla ! Je suis SmartCampus AI. Pose-moi tes questions sur les formations de l'IIT, de l'ISB et des écoles partenaires, en français, en tunisien ou en Arabizi.",
+    "Ahla ! Je suis SmartCampus AI. Posez-moi vos questions sur les formations de l'IIT, de l'ISB et des écoles partenaires, en français, en tunisien ou en Arabizi.",
 };
 
 type HistoryItem = { id: string; title: string; updatedAt: string };
@@ -101,7 +101,7 @@ export default function ChatPage() {
           setConversationId(undefined);
           setNotice(
             "Cette discussion est gardée sur cet appareil mais n'est plus disponible sur le serveur : " +
-              "ton prochain message ouvrira une nouvelle conversation.",
+              "votre prochain message ouvrira une nouvelle conversation.",
           );
         }
       });
@@ -207,7 +207,7 @@ export default function ChatPage() {
     <main className="chat">
       <header>
         <h1>SmartCampus AI</h1>
-        <p>Orientation IIT · ISB · ISA · 2I2S, sans création de compte. Tes discussions restent sur cet appareil.</p>
+        <p>Orientation IIT · ISB · ISA · 2I2S, sans création de compte. Vos discussions restent sur cet appareil.</p>
       </header>
 
       <div className="history-bar">
@@ -278,7 +278,7 @@ export default function ChatPage() {
               </div>
             )}
             {actionState(messages, i) === "expired" && (
-              <span className="lang">Proposition expirée : redemande-la si tu la veux toujours.</span>
+              <span className="lang">Proposition expirée : redemandez-la si vous la voulez toujours.</span>
             )}
             {m.role === "assistant" && m.language && (
               <span className="lang">langue détectée : {LANG_LABELS[m.language] ?? m.language}</span>
@@ -313,7 +313,7 @@ export default function ChatPage() {
 
       {resume && (
         <div className="resume" role="status">
-          <span>Tu es connecté(e) : la discussion continue ici, ton historique est gardé dans ton compte.</span>
+          <span>Vous êtes connecté(e) : la discussion continue ici, votre historique est gardé dans votre compte.</span>
           <div className="resume-actions">
             <button type="button" className="btn" onClick={() => submit(resume.message)} disabled={loading} dir="auto">
               Reprendre : « {resume.message} »
@@ -347,7 +347,7 @@ export default function ChatPage() {
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Écris ton message…"
+          placeholder="Écrivez votre message…"
           dir="auto"
           aria-label="Message"
           maxLength={MESSAGE_MAX_LENGTH}
@@ -383,7 +383,7 @@ function AccountPrompt({ demarche, conversationId, question }: { demarche: strin
   return (
     <div className="account-prompt" dir="ltr">
       <p>
-        Pour {demarcheLabel(demarche)}, il faut un compte candidat. Ta discussion est gardée et reprendra ici.
+        Pour {demarcheLabel(demarche)}, il faut un compte candidat. Votre discussion est gardée et reprendra ici.
       </p>
       <div className="account-actions">
         <Link href={links.login} className="btn" onClick={remember}>
