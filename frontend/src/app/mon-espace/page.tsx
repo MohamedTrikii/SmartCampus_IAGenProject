@@ -40,7 +40,14 @@ export default function MonEspacePage() {
         <dd>{new Date(user.created_at).toLocaleDateString("fr-FR")}</dd>
       </dl>
 
-      {user.role === "candidate" && <MesPreinscriptions />}
+      {user.role === "candidate" && (
+        <>
+          <MesPreinscriptions />
+          <p>
+            <Link href="/qcm">Mes QCM</Link> · <Link href="/rendez-vous">Mes rendez-vous</Link>
+          </p>
+        </>
+      )}
 
       <h2>Mes conversations</h2>
       {error && <p className="error">{error}</p>}
@@ -59,9 +66,6 @@ export default function MonEspacePage() {
         </ul>
       )}
 
-      <p className="muted">
-        Vos QCM et vos rendez-vous apparaîtront ici dans les prochaines versions.
-      </p>
       <Link href="/" className="btn">
         Nouvelle conversation
       </Link>

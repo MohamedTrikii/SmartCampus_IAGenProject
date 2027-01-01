@@ -167,7 +167,7 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .tabs-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .tab-btn { padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 10px; background: #f9fafb; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
 .tab-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
-.notice { margin: 0; padding: 10px 12px; border-radius: 10px; background: #ecfdf5; color: #065f46; font-size: 0.92rem; }
+.admin-shell .notice { margin: 0; padding: 10px 12px; border-radius: 10px; background: #ecfdf5; color: #065f46; font-size: 0.92rem; }
 .sources-grid { display: flex; flex-wrap: wrap; gap: 10px; }
 .source-chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 0.9rem; cursor: pointer; }
 .source-chip.active { border-color: var(--primary); background: #eff6ff; }
@@ -175,7 +175,7 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .filters-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .filters-row label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; min-width: 200px; }
 .filters-row select, .course-editor input, .course-editor textarea { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; font-size: 0.92rem; width: 100%; }
-.catalog-split { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+.catalog-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
 .program-list { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; }
 .program-item { text-align: start; border: 1px solid #e5e7eb; background: #f9fafb; border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
 .program-item.active { border-color: var(--primary); background: #eff6ff; }
@@ -206,4 +206,4 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 button.link.danger { color: #b91c1c; font-size: 0.85rem; }
 .json-pre { background: #111827; color: #f9fafb; padding: 8px; border-radius: 8px; overflow-x: auto; font-size: 0.78rem; max-height: 220px; }
 .error-list { margin: 6px 0 0; padding-left: 18px; color: #b91c1c; font-size: 0.85rem; }
-@media (max-width: 860px) { .catalog-split { grid-template-columns: 1fr; } .course-grid { grid-template-columns: 1fr; } .course-grid .span-2 { grid-column: span 1; } }
+@media (max-width: 860px) { .catalog-split { grid-template-columns: minmax(0, 1fr); } .admin-shell .data-table { display: block; overflow-x: auto; } .course-grid { grid-template-columns: 1fr; } .course-grid .span-2 { grid-column: span 1; } }
