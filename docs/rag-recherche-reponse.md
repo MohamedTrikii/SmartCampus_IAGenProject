@@ -71,6 +71,7 @@ flowchart LR
 | `RAG_TOP_K` | `20` | Nombre maximal de candidats récupérés |
 | `RAG_MIN_SCORE` | `0.65` | Seuil de similarité cosinus appliqué en base |
 | `RAG_MAX_SOURCES` | `5` | Nombre maximal de sources retenues |
+| `RAG_MAX_OTHER_SCHOOLS` | `3` | Question sans école nommée : sources de l’ISB, de l’ISA et de 2I2S au plus |
 | `RAG_PROMPT_MAX_TOKENS` | `6000` | Budget de prompt approximé |
 | `RAG_HISTORY_TURNS` | `4` | Nombre maximal d’échanges historiques |
 | `RAG_LLM_TEMPERATURE` | `0.1` | Température du LLM pour le RAG |
@@ -205,3 +206,55 @@ python -m uvicorn app.main:app --reload
 ```
 
 5. Obtenir un JWT via `/api/v1/auth/login`, appeler `POST /api/v1/chat/ask` avec le même `candidate_id` que le JWT et consulter `/docs` pour le schéma OpenAPI. Exécuter `python -m pytest` pour la suite de tests.
+
+## 9. Documents de l'ISB, de l'ISA et de 2I2S (01/01/2027)
+
+Le corpus contient deux fichiers, ingérés **ensemble** par `python -m scripts.ingest_rag` ou `python -m scripts.demo`
+(l'ingestion remplace tout le corpus : ne pas en donner un seul) :
+
+| Fichier (`data/processed/`) | Contenu |
+|---|---|
+| `iit_documents_chunked.jsonl` | IIT : 216 passages |
+| `ecoles_documents_chunked.jsonl` | ISB, ISA et 2I2S : 132 passages, 40 pages |
+
+### Mettre à jour les pages des trois écoles
+
+```powershell
+cd backend; python -m scripts.collect_corpus; cd ..      # lit les sites : data/ecoles_documents.json
+python -m src.pipeline --input data/ecoles_documents.json `
+  --cleaned-output data/processed/ecoles_documents_cleaned.jsonl `
+  --chunked-output data/processed/ecoles_documents_chunked.jsonl `
+  --cleaning-report data/reports/ecoles_cleaning_report.json `
+  --chunking-report data/reports/ecoles_chunking_report.json
+```
+
+- Seules les pages liées depuis l'accueil de chaque site sont lues (`app/scraping/corpus.py`), sans les actualités.
+- Le texte n'est pas réécrit. Sont enlevés : liens vers d'autres formations, restes techniques, et le numéro factice
+  `+216 74 000 000` affiché par 2i2s.tn.
+- **Les frais de l'ISB et de l'ISA ne figurent pas sur ces pages** ; 2I2S écrit « sur demande ». Le chatbot ne peut donc pas
+  donner de montant pour ces écoles. TODO : obtenir les montants auprès des services d'inscription.
+- Les fiches sont créées **non publiées** : le chatbot ne cite une page qu'après la publication par un responsable.
+
+### Ne pas confondre les écoles (`app/domain/schools.py`)
+
+- La question nomme une école : les sites des autres sont ignorés (IIT et ISA restent ensemble, l'ISA étant la section
+  architecture de l'IIT).
+- Elle n'en nomme aucune : au plus `RAG_MAX_OTHER_SCHOOLS` (3) des 5 sources viennent des trois autres écoles.
+- Le titre transmis au LLM et affiché au candidat finit par le nom de l'école.
+
+Mesure (encodeur E5 réel, calcul en mémoire, reformulations déjà calculées ; « bon passage parmi les sources ») :
+
+| Corpus | 36 questions IIT | 13 questions ISB / ISA / 2I2S |
+|---|---:|---:|
+| IIT seul | 69,4 % | — |
+| Les deux fichiers, sans ces règles | 61,1 % | 84,6 % |
+| Les deux fichiers, avec ces règles | **66,7 %** | **84,6 %** |
+
+La question IIT encore perdue demande les conditions d'un échange à l'étranger sans nommer d'école : la réponse de l'ISB passe
+devant. Les 13 questions (`llm-eval/rag/questions_ecoles.jsonl`) sont en français seulement ; tunisien et Arabizi restent à
+mesurer. Les passages à score égal sont désormais classés dans un ordre fixe : les chiffres publiés auparavant pouvaient varier de
+quelques points. Les réponses du LLM sur ces documents et l'ingestion dans PostgreSQL restent à vérifier.
+
+```powershell
+cd llm-eval; python rag_eval.py --questions rag/questions_ecoles.jsonl
+```

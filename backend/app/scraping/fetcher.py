@@ -178,14 +178,22 @@ class SiteCrawler:
                     queue.append((link, depth + 1))
         return list(seen)
 
-    def menu_pages(self) -> set[str]:
-        """Pages du site liées depuis l'accueil (clés `page_key`) ; vide si l'accueil est illisible."""
-        res = self.fetch(normalize(self.site.base_url))
+    def menu_links(self) -> list[str]:
+        """Adresses des pages du site liées depuis l'accueil, dans l'ordre ; vide si l'accueil est illisible."""
+        home = normalize(self.site.base_url)
+        res = self.fetch(home)
         if res.status != 200:
-            return set()
-        links = (urljoin(self.site.base_url, a["href"])
-                 for a in BeautifulSoup(res.html, "html.parser").find_all("a", href=True))
-        return {page_key(u) for u in links if same_site(u, self.site)} - {page_key(self.site.base_url)}
+            return []
+        links = {}
+        for a in BeautifulSoup(res.html, "html.parser").find_all("a", href=True):
+            url = urljoin(self.site.base_url, a["href"])
+            if same_site(url, self.site) and page_key(url) != page_key(home):
+                links.setdefault(page_key(url), normalize(url).replace("http://", "https://", 1))
+        return list(links.values())
+
+    def menu_pages(self) -> set[str]:
+        """Les mêmes pages sous forme de clés `page_key`, pour comparer."""
+        return {page_key(url) for url in self.menu_links()}
 
     def program_candidates(self, urls: list[str]) -> list[str]:
         """Pages à analyser en priorité : celles dont l'URL ressemble à une formation, puis les autres."""

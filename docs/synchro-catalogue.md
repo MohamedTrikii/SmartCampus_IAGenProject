@@ -100,6 +100,8 @@ de l'IIT recopiées sur isa.tn, site 2I2S en double sous `/public/`. Avec `menu_
 
 Résultat sur les vrais sites : 13 formations à l'ISB, 1 à l'ISA, 1 à 2I2S, soit exactement les menus.
 
+Le chatbot lit ces mêmes pages du menu : voir `rag-recherche-reponse.md`, partie 9.
+
 ## Limites connues
 
 - **ISB** : le site bloquait le robot en novembre 2026 ; il répond depuis le 01/01/2027. S'il se ferme à nouveau, la

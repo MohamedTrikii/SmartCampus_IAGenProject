@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.db.models import OfficialDocument, RagChunk, User, UserRole
 from scripts.demo import corpus_documents, format_report, prepare_demo
-from scripts.ingest_rag import DEFAULT_INPUT, load_chunks
+from scripts.ingest_rag import DEFAULT_INPUTS, load_corpus
 
 
 def chunk(url: str, index: int, title: str = "Page", text: str = "texte") -> dict:
@@ -130,8 +130,8 @@ def test_rules_are_never_invented(db):
 
 
 def test_real_corpus_file_maps_every_chunk_to_one_document():
-    """Le vrai fichier data/processed : chaque passage a une URL, une URL = un document (jointure du RAG)."""
-    chunks = load_chunks(DEFAULT_INPUT)
+    """Les vrais fichiers data/processed : chaque passage a une URL, une URL = un document (jointure du RAG)."""
+    chunks = load_corpus(DEFAULT_INPUTS)
     docs = corpus_documents(chunks)
     assert all(c.get("url") for c in chunks)
     assert sum(d.chunks for d in docs) == len(chunks)

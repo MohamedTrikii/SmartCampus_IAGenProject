@@ -25,8 +25,8 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
 ## D'où viennent les données
 
 - **Formations** : sites officiels (`scripts.sync_sites`, voir `synchro-catalogue.md`).
-- **Documents officiels** : une fiche par page ou PDF de `data/processed/iit_documents_chunked.jsonl` (corpus
-  extrait des sites). La fiche est reliée à ses passages par l'URL : c'est la jointure utilisée par la recherche du
+- **Documents officiels** : une fiche par page ou PDF des fichiers `data/processed/iit_documents_chunked.jsonl`
+  (IIT) et `ecoles_documents_chunked.jsonl` (ISB, ISA, 2I2S), extraits des sites. La fiche est reliée à ses passages par l'URL : c'est la jointure utilisée par la recherche du
   chat (`app/services/semantic_search.py`). La page d'exemple de WordPress (`/page-d-exemple/`) n'est jamais publiée.
 - **Comptes** : `ADMIN_EMAIL` / `ADMIN_PASSWORD` et `DEMO_CANDIDATE_EMAIL` / `DEMO_CANDIDATE_PASSWORD` du `.env`.
   Les valeurs par défaut sont des valeurs de démo : à changer hors poste de développement.

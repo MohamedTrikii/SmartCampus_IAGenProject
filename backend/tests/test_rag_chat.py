@@ -18,6 +18,7 @@ from app.services.rag_answer import (
     _truncate,
     search_query,
 )
+from app.domain.schools import sites_to_ignore
 from app.services.semantic_search import SearchPassage, SemanticSearchService, _is_expired
 
 
@@ -54,7 +55,7 @@ class RecordingLLM:
 def test_search_query_enforces_publication_expiry_and_scope_in_database(monkeypatch):
     monkeypatch.setattr(settings, "rag_corpus", "iit")
     monkeypatch.setattr(settings, "rag_top_k", 20)
-    statement = SemanticSearchService.candidate_statement([0.0] * 768)
+    statement = SemanticSearchService.candidate_statement([0.0] * 768, [])
     sql = str(statement.compile(dialect=postgresql.dialect()))
 
     assert "official_documents.is_validated IS true" in sql
@@ -64,6 +65,46 @@ def test_search_query_enforces_publication_expiry_and_scope_in_database(monkeypa
     assert "rag_chunks.corpus" in sql
     assert "length(rag_chunks.content_text)" in sql  # passages trop courts ignorés (RAG_MIN_CHUNK_CHARS)
     assert "LIMIT" in sql
+
+
+@pytest.mark.parametrize("question,ignored", [
+    ("Quels sont les frais à l'ISB ?", ["iit.tn", "isa.tn", "2i2s.tn"]),
+    ("Quels types de bourses propose l'IIT ?", ["isb.tn", "2i2s.tn"]),  # l'ISA est une section de l'IIT
+    ("Comparer l'IIT et l'ISB", ["2i2s.tn"]),
+    ("Quels sont les frais d'inscription ?", []),  # aucune école nommée : on cherche partout
+])
+def test_question_naming_a_school_ignores_the_sites_of_the_others(question, ignored):
+    assert sites_to_ignore(question) == ignored
+    received = []
+    service = SemanticSearchService(db=None, embedder=FakeEmbedder())
+    service._fetch_candidates = lambda _vector, sites: received.append(sites) or []
+    assert service.search(question) == []
+    assert received == [ignored]
+
+    compiled = SemanticSearchService.candidate_statement([0.0] * 768, ignored).compile(dialect=postgresql.dialect())
+    assert [v for v in compiled.params.values() if str(v).startswith("%://")] == [f"%://{site}/%" for site in ignored]
+    assert str(compiled).count("official_documents.source_url NOT LIKE") == len(ignored)
+
+
+def _pages(*urls):
+    """Passages tous différents, du plus proche au moins proche."""
+    def vector(i):
+        return [1.0 if j == i else 0.0 for j in range(len(urls))]
+    return [(SimpleNamespace(chunk_id=url, document_id=url, chunk_metadata={"url": url}, content_text=url,
+                             embedding=vector(i)), "Titre", 0.9 - i / 100) for i, url in enumerate(urls)]
+
+
+def test_without_a_named_school_the_other_sites_do_not_take_every_place(monkeypatch):
+    monkeypatch.setattr(settings, "rag_max_other_schools", 3)
+    isb = [f"https://isb.tn/{i}/" for i in range(5)]
+    rows = _pages(*isb, "https://iit.tn/echange/", "https://2i2s.tn/stage/")
+    service = SemanticSearchService(db=None, embedder=FakeEmbedder())
+    service._fetch_candidates = lambda _vector, _ignored_sites: rows
+
+    general = [p.url for p in service.search("Quelles conditions pour partir en échange ?", limit=5)]
+    assert general == [*isb[:3], "https://iit.tn/echange/"]
+    named = [p.url for p in service.search("Quelles conditions pour partir en échange avec l'ISB ?", limit=5)]
+    assert named == isb
 
 
 def test_search_deduplicates_exact_and_near_duplicate_passages_by_best_score():
@@ -79,7 +120,7 @@ def test_search_deduplicates_exact_and_near_duplicate_passages_by_best_score():
     ]
     rows = [(chunk, "Titre document", score) for chunk, score in zip(chunks, [0.92, 0.8, 0.85, 0.7])]
     service = SemanticSearchService(db=None, embedder=FakeEmbedder())
-    service._fetch_candidates = lambda _vector: rows
+    service._fetch_candidates = lambda _vector, _ignored_sites: rows
 
     results = service.search("conditions", limit=5)
 
@@ -270,7 +311,7 @@ def test_search_skips_expired_passages():
                         content_text="Calendrier en vigueur.", embedding=[0.0, 1.0]),
     ]
     service = SemanticSearchService(db=None, embedder=FakeEmbedder())
-    service._fetch_candidates = lambda _vector: [(chunk, "Titre", 0.9) for chunk in chunks]
+    service._fetch_candidates = lambda _vector, _ignored_sites: [(chunk, "Titre", 0.9) for chunk in chunks]
 
     assert [item.chunk_id for item in service.search("calendrier", limit=5)] == ["ok"]
 
@@ -327,6 +368,14 @@ def test_search_query_rewrites_dialect_in_french_and_keeps_french_questions(monk
 
     monkeypatch.setattr(settings, "rag_query_rewrite", False)
     assert search_query("شنية الشروط ؟", llm) == "شنية الشروط ؟"
+
+
+def test_search_query_keeps_the_school_lost_by_the_rewriting(monkeypatch):
+    monkeypatch.setattr(settings, "rag_query_rewrite", True)
+    llm = RecordingLLM(content="Quel est votre numéro de téléphone ?")
+    assert search_query("chnowa noumrou el téléphone mta3 ISB ?", llm) == "Quel est votre numéro de téléphone ? (ISB)"
+    llm = RecordingLLM(content="Quel est le téléphone de l'ISB ?")
+    assert search_query("chnowa noumrou el téléphone mta3 ISB ?", llm) == "Quel est le téléphone de l'ISB ?"
 
 
 def test_search_query_falls_back_to_original_question_when_llm_is_down(monkeypatch):

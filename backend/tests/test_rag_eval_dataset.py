@@ -9,7 +9,9 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 QUESTIONS = REPO / "llm-eval" / "rag" / "questions.jsonl"
+SCHOOL_QUESTIONS = REPO / "llm-eval" / "rag" / "questions_ecoles.jsonl"
 CHUNKS = REPO / "data" / "processed" / "iit_documents_chunked.jsonl"
+SCHOOL_CHUNKS = REPO / "data" / "processed" / "ecoles_documents_chunked.jsonl"
 
 
 def _load(path):
@@ -34,9 +36,10 @@ def test_each_topic_is_asked_in_the_three_languages():
     assert any(not q["answerable"] for q in questions), "il faut des questions sans réponse dans le corpus"
 
 
-def test_every_answerable_question_has_its_answer_in_the_corpus(rag_eval):
-    chunks = _load(CHUNKS)
-    for question in _load(QUESTIONS):
+@pytest.mark.parametrize("questions,corpus", [(QUESTIONS, CHUNKS), (SCHOOL_QUESTIONS, SCHOOL_CHUNKS)])
+def test_every_answerable_question_has_its_answer_in_the_corpus(rag_eval, questions, corpus):
+    chunks = _load(corpus)
+    for question in _load(questions):
         gold = [c for c in chunks if rag_eval.is_gold(c, question)]
         if question["answerable"]:
             assert gold, f"{question['id']} : aucun passage du corpus ne contient la réponse"
