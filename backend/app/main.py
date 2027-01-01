@@ -13,6 +13,7 @@ from app.api import (
     routes_documents,
     routes_equivalences,
     routes_interviews,
+    routes_notifications,
     routes_oauth,
     routes_question_bank,
     routes_rules,
@@ -66,4 +67,5 @@ app.include_router(routes_equivalences.router, prefix=API_PREFIX)
 app.include_router(routes_applications.router, prefix=API_PREFIX)
 app.include_router(routes_interviews.router, prefix=API_PREFIX)
 app.include_router(routes_appointments.router, prefix=API_PREFIX)
+app.include_router(routes_notifications.router, prefix=API_PREFIX)
 app.include_router(routes_appointments.slots_router, prefix=API_PREFIX)

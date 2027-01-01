@@ -213,6 +213,8 @@ Après la démo, republier le document de l'étape 10.
 - **ISB** : son site bloque la lecture automatique, donc ses formations manquent au catalogue.
 - **Conditions d'accès** : aucune n'est fournie. L'orientation ne peut pas dire si un profil convient tant qu'un
   responsable ne les a pas saisies.
-- **Pas encore disponible** : emails et relances, message vocal, report ou annulation d'un rendez-vous, dépôt des pièces
+- **Pas encore disponible** : message vocal, report ou annulation d'un rendez-vous, dépôt des pièces
   de préinscription, écran candidat pour les équivalences, « mot de passe oublié ».
+- **Emails** : non envoyés tant que `SMTP_HOST` est vide dans `.env` ; les messages et relances restent visibles dans
+  *Mon espace* ([détails](suivi-candidat.md)).
 - **Texte de consentement** : rédigé par l'équipe. TODO : le faire valider par l'établissement avant tout usage réel.

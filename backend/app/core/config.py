@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -77,6 +79,14 @@ class Settings(BaseSettings):
     oauth_facebook_client_secret: str = ""
     oauth_linkedin_client_id: str = ""
     oauth_linkedin_client_secret: str = ""
+
+    # Emails de suivi (app/services/mailer.py) : SMTP_HOST vide = aucun envoi, messages visibles dans « Mon espace »
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"  # none : serveur de test local seulement
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # ex. SmartCampus <no-reply@exemple.tn> ; vide = SMTP_USER
 
     # Synchronisation automatique du catalogue depuis les sites officiels
     sync_sites: str = "IIT,ISB,ISA,2I2S,NAU"

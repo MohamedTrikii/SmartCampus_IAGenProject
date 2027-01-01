@@ -205,6 +205,14 @@ SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter u
 | POST | `/rag/documents/{id}/unpublish` | 🔒 `admin` | retire le document : le chat ne le consulte plus → fiche avec `is_validated: false` · 404 |
 | GET | `/rag/status` | 🔒 `admin` | état de la base vectorielle (SA-94), lecture seule : `corpus`, `embedding_model` ; `chunks` `{total, searchable, other_model, orphan}` (`searchable` = consultables par le chat, mêmes règles que la recherche ; `other_model` = autre modèle d'embedding, à réindexer ; `orphan` = sans document) ; `documents` `{total, published, indexed, unreachable}` ; `last_indexed_at`, `last_document_change_at` ; `to_index` `{total, items: [{id, title, reason}]}` : documents publiés `jamais_indexe` ou `modifie_depuis_indexation` (50 au plus) |
 
+### Notifications et suivi du candidat
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/notifications` | 🔒 | 50 derniers messages de la personne connectée : `id`, `application_id`, `type`, `subject`, `body`, `scheduled_for`, `read_at` |
+| POST | `/notifications/read` | 🔒 | marque tous ses messages comme lus → `204` |
+
+Étapes, relances et emails : [`suivi-candidat.md`](suivi-candidat.md).
+
 ### Règles métier (SA-83)
 Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
 [`regles-metier.md`](regles-metier.md).
@@ -266,5 +274,4 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `PATCH /appointments/{id}` | Rendez-vous (report, annulation) |
 | `POST /interviews/{id}/decision` | Entretien et décision |
-| `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |
