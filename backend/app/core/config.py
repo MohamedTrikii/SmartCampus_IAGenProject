@@ -63,6 +63,17 @@ class Settings(BaseSettings):
     rate_limit_chat_per_minute: int = 20
     rate_limit_login_per_minute: int = 10  # essais de mot de passe échoués, par adresse et par email
 
+    # Message vocal (app/services/speech.py) : none = désactivé ; local = Whisper dans le backend
+    # (requirements-audio.txt) ; openai = API compatible, qui reçoit alors la voix des candidats
+    stt_provider: str = "none"
+    stt_model: str = "small"
+    stt_model_tn: str = "TheBiggyBang/whisper-small-tunisian-derja-ct2"  # local seulement ; vide = STT_MODEL partout
+    stt_base_url: str = "http://localhost:8001/v1"  # openai seulement
+    stt_api_key: str = "local"
+    stt_timeout_s: float = 60.0
+    stt_max_seconds: int = 60
+    stt_max_bytes: int = 5 * 1024 * 1024
+
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82). Un fournisseur n'apparaît que si son

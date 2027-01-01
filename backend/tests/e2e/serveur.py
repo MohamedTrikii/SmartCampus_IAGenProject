@@ -39,6 +39,7 @@ os.environ.update(
     AGENT_ENABLED="true",
     RAG_PRESEARCH="true",
     RAG_INDEX_ON_UPLOAD="true",
+    STT_PROVIDER="local",
     RAG_MIN_SCORE="0.25",  # réglé pour les embeddings simulés ci-dessous, pas pour E5
 )
 
@@ -55,6 +56,7 @@ from app.db.session import SessionLocal, engine  # noqa: E402
 from app.llm.client import LLMClient, LLMResult, get_llm  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import document_indexing, semantic_search  # noqa: E402
+from app.services.speech import Transcription, get_transcriber  # noqa: E402
 from scripts.seed import seed  # noqa: E402
 
 
@@ -83,6 +85,11 @@ class SimulatedLLM(LLMClient):
             first = json.loads(block)["extraits"][0]
             return LLMResult(f"D'après le document officiel : {first['extrait']} [{first['ref']}]", "simulé", 0)
         return super().chat(messages, tools, temperature)
+
+
+class SimulatedTranscriber:
+    def transcribe(self, data, filename, content_type):
+        return Transcription("je cherche une licence en informatique", "fr")
 
 
 def sqlite_candidates(self, vector, _ignored_sites):
@@ -118,5 +125,6 @@ if __name__ == "__main__":
     embedder = SimulatedEmbedder()
     semantic_search._load_embedding_model = document_indexing._load_embedding_model = lambda _name: embedder
     app.dependency_overrides[get_llm] = lambda: SimulatedLLM("fake")
+    app.dependency_overrides[get_transcriber] = SimulatedTranscriber
     print(f"Backend de test ({engine.dialect.name}) prêt", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("E2E_BACKEND_PORT", "8100")), log_level="warning")

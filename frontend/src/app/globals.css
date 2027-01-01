@@ -157,7 +157,7 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
   .suggestions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .suggestions button { flex: none; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .history-bar { flex-wrap: wrap; }
-  .chat-form input { padding: 10px; font-size: 16px; } /* 16 px : iOS ne zoome pas sur le champ */
+  .chat-form textarea { padding: 10px; font-size: 16px; } /* 16 px : iOS ne zoome pas sur le champ */
   .chat-form button { padding: 0 14px; }
   .history li button { font-size: 0.9rem; }
 }
@@ -169,6 +169,18 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .notifications summary { cursor: pointer; overflow-wrap: anywhere; }
 .notifications details.unread summary { font-weight: 600; }
 .notifications p { margin: 10px 0 4px; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* --- message du chat : texte sur plusieurs lignes et dictée --- */
+.chat-form { align-items: flex-end; }
+.chat-form textarea { flex: 1; min-width: 0; padding: 12px; border-radius: 10px; border: 1px solid #d1d5db; font: inherit; line-height: 1.4; resize: none; max-height: 150px; }
+.chat-form textarea::placeholder { white-space: nowrap; }
+.chat-form:has(.voice-recording) [type="submit"] { display: none; }
+.chat-form button { min-height: 46px; }
+.chat-form .voice { padding: 0 12px; display: grid; place-items: center; background: var(--panel); color: var(--primary); border: 1px solid #d1d5db; }
+.voice-recording { display: flex; align-items: center; gap: 8px; }
+.voice-time { font-variant-numeric: tabular-nums; font-weight: 600; color: #b91c1c; }
+.chat-form .voice-stop { background: #b91c1c; }
+.chat-form .voice-cancel { background: var(--panel); color: var(--text); border: 1px solid #d1d5db; }
 
 /* --- boutons Confirmer / Annuler des actions de l'agent (SA-83) --- */
 .bubble .confirm-actions { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 10px; white-space: normal; }

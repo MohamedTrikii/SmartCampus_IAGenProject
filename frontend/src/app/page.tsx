@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import VoiceInput from "@/components/VoiceInput";
+import { ApiError, ChatMessage, InputMode, listConversations, listMessages, sendMessage } from "@/lib/api";
 import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceHref, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
 import { ChatErrorInfo, MESSAGE_MAX_LENGTH, describeChatError } from "@/lib/chatErrors";
 import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
 import { useCurrentUser } from "@/lib/useCurrentUser";
+import { addTranscript } from "@/lib/voice";
 
 const SUGGESTIONS = [
   "Quelle est la différence entre la Prépa et la Licence ?", // français
@@ -37,6 +39,7 @@ function mergeHistory(local: HistoryItem[], server: HistoryItem[]): HistoryItem[
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = useState("");
+  const [inputMode, setInputMode] = useState<InputMode>("text");
   const [conversationId, setConversationId] = useState<string>();
   // conversation affichée depuis le navigateur mais disparue du serveur (session expirée) : lecture seule
   const [localOnly, setLocalOnly] = useState(false);
@@ -45,12 +48,12 @@ export default function ChatPage() {
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   // message non envoyé (LLM indisponible, serveur injoignable…) : gardé à l'écran pour « Réessayer » (SA-83)
-  const [failed, setFailed] = useState<(ChatErrorInfo & { text: string }) | null>(null);
+  const [failed, setFailed] = useState<(ChatErrorInfo & { text: string; mode: InputMode }) | null>(null);
   // démarche commencée avant la connexion (SA-84) : proposée à la reprise de la conversation
   const [resume, setResume] = useState<PendingResume | null>(null);
   const { user, loading: userLoading } = useCurrentUser();
   const endRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   // relance l'affichage quand une action proposée expire (les boutons disparaissent d'eux-mêmes)
   const [, setClock] = useState(0);
   // incrémenté à chaque changement de discussion : une réponse serveur arrivée trop tard est ignorée
@@ -135,6 +138,14 @@ export default function ChatPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading, failed]);
 
+  // le champ grandit avec le texte : une transcription se relit en entier (hauteur maximale dans globals.css)
+  useEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+  }, [input]);
+
   function newConversation() {
     viewSeq.current++;
     chatHistory.forgetLast();
@@ -147,7 +158,7 @@ export default function ChatPage() {
     window.history.replaceState(null, "", "/");
   }
 
-  async function submit(text: string) {
+  async function submit(text: string, mode: InputMode = "text") {
     const message = text.trim();
     if (!message || loading) return;
     setError(undefined);
@@ -156,6 +167,7 @@ export default function ChatPage() {
     setResume(null);
     pendingResume.clear();
     setInput("");
+    setInputMode("text");
     const base = localOnly ? [WELCOME] : messages; // l'ancienne discussion reste dans l'historique
     setLocalOnly(false);
     viewSeq.current++;
@@ -163,7 +175,7 @@ export default function ChatPage() {
     setMessages(withQuestion);
     setLoading(true);
     try {
-      const res = await sendMessage(message, conversationId);
+      const res = await sendMessage(message, conversationId, mode);
       const updated: ChatMessage[] = [
         ...withQuestion,
         {
@@ -185,7 +197,7 @@ export default function ChatPage() {
     } catch (e) {
       // la question reste affichée, marquée « non envoyé », sans être ajoutée à l'historique
       setMessages(base);
-      setFailed({ text: message, ...describeChatError(e) });
+      setFailed({ text: message, mode, ...describeChatError(e) });
     } finally {
       setLoading(false);
     }
@@ -194,13 +206,21 @@ export default function ChatPage() {
   function editFailed() {
     if (!failed) return;
     setInput(failed.text);
+    setInputMode(failed.mode);
     setFailed(null);
     inputRef.current?.focus();
   }
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    submit(input);
+    submit(input, inputMode);
+  };
+
+  // Entrée envoie, Maj + Entrée passe à la ligne (isComposing : saisie assistée en cours)
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    submit(input, inputMode);
   };
 
   return (
@@ -274,7 +294,7 @@ export default function ChatPage() {
                 <button type="button" className="btn secondary" onClick={() => submit(CANCEL_WORD)}>
                   Annuler
                 </button>
-                <span className="muted">ou réponds « oui » / « non »</span>
+                <span className="muted">ou répondez « oui » / « non »</span>
               </div>
             )}
             {actionState(messages, i) === "expired" && (
@@ -331,7 +351,7 @@ export default function ChatPage() {
           <span>{failed.message}</span>
           <div className="send-error-actions">
             {failed.retryable && (
-              <button type="button" className="btn" onClick={() => submit(failed.text)} disabled={loading}>
+              <button type="button" className="btn" onClick={() => submit(failed.text, failed.mode)} disabled={loading}>
                 Réessayer
               </button>
             )}
@@ -343,10 +363,15 @@ export default function ChatPage() {
       )}
 
       <form onSubmit={onSubmit} className="chat-form">
-        <input
+        <textarea
           ref={inputRef}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (!e.target.value.trim()) setInputMode("text");
+          }}
+          onKeyDown={onKeyDown}
+          rows={1}
           placeholder="Écrivez votre message…"
           dir="auto"
           aria-label="Message"
@@ -354,10 +379,24 @@ export default function ChatPage() {
           enterKeyHint="send"
           autoComplete="off"
         />
+        <VoiceInput
+          disabled={loading}
+          onError={setError}
+          onTranscript={(text) => {
+            setInput((current) => addTranscript(current, text, MESSAGE_MAX_LENGTH));
+            setInputMode("audio");
+            inputRef.current?.focus();
+          }}
+        />
         <button type="submit" disabled={loading || !input.trim()}>
           Envoyer
         </button>
       </form>
+      {inputMode === "audio" && (
+        <p className="muted counter" role="status">
+          Relisez et corrigez la transcription avant d&apos;envoyer.
+        </p>
+      )}
       {input.length > MESSAGE_MAX_LENGTH - 500 && (
         <p className="muted counter">
           {input.length} / {MESSAGE_MAX_LENGTH} caractères

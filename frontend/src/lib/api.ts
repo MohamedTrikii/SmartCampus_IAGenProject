@@ -27,6 +27,8 @@ export type ChatReply = {
   /** action proposée par l'agent, en attente de confirmation (SA-63) : la réponse est la question posée */
   pending_action?: { name: string; expires_at: string } | null;
 };
+/** « audio » : texte dicté, relu par le candidat avant l'envoi. */
+export type InputMode = "text" | "audio";
 export type ChatMessage = {
   id?: string;
   role: "user" | "assistant";
@@ -168,7 +170,11 @@ async function withSession<T>(call: (sessionId: string) => Promise<T>): Promise<
 
 // --- chat ----------------------------------------------------------------------
 /** Envoie un message : X-Session-Id toujours, JWT en plus si l'utilisateur est connecté. */
-export async function sendMessage(message: string, conversationId?: string): Promise<ChatReply> {
+export async function sendMessage(
+  message: string,
+  conversationId?: string,
+  inputMode: InputMode = "text",
+): Promise<ChatReply> {
   return withSession(async (sessionId) => {
     try {
       return await request<ChatReply>(
@@ -176,19 +182,34 @@ export async function sendMessage(message: string, conversationId?: string): Pro
         {
           method: "POST",
           headers: { "X-Session-Id": sessionId },
-          body: JSON.stringify({ message, conversation_id: conversationId ?? null }),
+          body: JSON.stringify({ message, conversation_id: conversationId ?? null, input_mode: inputMode }),
         },
         true,
       );
     } catch (e) {
       // conversation introuvable avec une nouvelle session : on repart sur une nouvelle conversation
       if (e instanceof ApiError && e.code === "CONVERSATION_NOT_FOUND" && conversationId) {
-        return sendMessage(message);
+        return sendMessage(message, undefined, inputMode);
       }
       throw e;
     }
   });
 }
+
+/** Le message vocal est-il activé sur ce serveur ? */
+export const voiceStatus = () => request<{ enabled: boolean; max_seconds: number }>("/chat/audio");
+
+/** Transcrit un enregistrement : le texte est relu par le candidat avant l'envoi. */
+export const transcribeAudio = (audio: Blob) =>
+  withSession((sessionId) => {
+    const form = new FormData();
+    form.append("file", audio, "message"); // le format est donné par audio.type
+    return request<{ text: string; language: string }>(
+      "/chat/audio/transcribe",
+      { method: "POST", headers: { "X-Session-Id": sessionId }, body: form },
+      true,
+    );
+  });
 
 export const listConversations = () =>
   withSession((sessionId) =>
