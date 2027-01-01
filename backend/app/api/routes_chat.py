@@ -12,6 +12,7 @@ Qui voit quoi :
 - session rattachée à un compte SANS son JWT    → 401 (après déconnexion, le poste ne montre plus l'historique).
 """
 import logging
+import os
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -45,6 +46,7 @@ from app.db.models_rules import RuleKind
 from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
 from app.llm.language import detect_language
+from app.services.jev import JevClassifier
 from app.services.rag_answer import RagAnswerService
 from app.services.semantic_search import SemanticSearchService, SemanticSearchUnavailable
 
@@ -201,6 +203,10 @@ def get_semantic_search(db: DbDep) -> SemanticSearchService:
     return SemanticSearchService(db)
 
 
+def get_jev_classifier() -> JevClassifier:
+    return JevClassifier()
+
+
 @router.post(
     "/ask",
     response_model=RagAskOut,
@@ -274,6 +280,7 @@ def ask_with_rag(
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
     llm: Annotated[LLMClient, Depends(get_llm)],
+    jev: Annotated[JevClassifier, Depends(get_jev_classifier)],
 ):
     if payload.conversation_id:
         conversation = _get_conversation(db, identity, payload.conversation_id)
@@ -290,6 +297,25 @@ def send_message(
         identity.session.preferred_language = language
 
     history = _recent_history(db, conversation.id, settings.chat_history_window)
+
+    # Jev ne produit pas de réponse : il ne détourne que les salutations seules
+    # et les demandes explicites de conseiller. Toute panne revient au flux actuel.
+    decision = None
+    if os.getenv("TYPESAFE_API_KEY", "").strip():
+        try:
+            decision = jev.classify(payload.message)
+        except Exception as exc:
+            log.warning("Jev indisponible (%s); routage LLM habituel", exc.__class__.__name__)
+    if decision and decision.confidence >= 0.6 and decision.choice in {"salutation", "humain"}:
+        reply = ("Bonjour ! Comment puis-je vous aider ?" if decision.choice == "salutation"
+                 else settings.jev_human_reply)
+        db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message,
+                       language=language))
+        db.flush()
+        db.add(Message(conversation_id=conversation.id, role=MessageRole.assistant, content=reply,
+                       language=language, model="jev", latency_ms=0))
+        db.commit()
+        return ChatOut(conversation_id=conversation.id, reply=reply, language=language)
 
     context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation, llm=llm)
     executor = REGISTRY.executor(context) if settings.agent_enabled else NoTools()

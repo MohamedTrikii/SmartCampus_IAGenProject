@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
     agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)
     agent_max_steps: int = 3
+    jev_human_reply: str = "Je ne peux pas vous mettre en relation avec un conseiller depuis ce chat. Contactez-nous ici : souissiskander494@gmail.com"
+    jev_timeout_s: float = 2.0
     # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
     agent_disabled_tools: list[str] = []
 
