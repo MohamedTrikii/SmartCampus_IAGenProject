@@ -55,6 +55,14 @@ describe("groupByStatus", () => {
     ]);
     expect(groupByStatus([])).toEqual([]);
   });
+
+  it("ne présente jamais comme accessible une formation sans condition saisie", () => {
+    const groups = groupByStatus([{ ...program("A", "eligible"), has_conditions: false }, program("B", "eligible")]);
+    expect(groups.map((g) => [g.status, g.programs.map((p) => p.code)])).toEqual([
+      ["eligible", ["B"]],
+      ["sans_condition", ["A"]],
+    ]);
+  });
 });
 
 describe("formatage des frais", () => {

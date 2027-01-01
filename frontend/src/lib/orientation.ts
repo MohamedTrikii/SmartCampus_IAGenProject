@@ -39,6 +39,8 @@ export type ProgramResult = {
   missing_fields: ProfileField[];
   fees: FeeResult[];
   possible_discounts: string[];
+  /** false : aucun responsable n'a saisi de condition d'accès, « eligible » ne veut alors rien dire */
+  has_conditions?: boolean;
 };
 export type Evaluation = { questions: Question[]; programs: ProgramResult[]; disclaimer: string };
 
@@ -87,10 +89,14 @@ export const LEVEL_LABELS: Record<ProgramLevel, string> = {
   master: "Master",
 };
 
-export const STATUS_ORDER: readonly OrientationStatus[] = ["eligible", "a_completer", "non_eligible"];
-export const STATUS_LABELS: Record<OrientationStatus, string> = {
+/** Groupes affichés : une formation sans condition saisie n'est jamais présentée comme accessible. */
+export type DisplayStatus = OrientationStatus | "sans_condition";
+export const displayStatus = (p: ProgramResult): DisplayStatus => (p.has_conditions === false ? "sans_condition" : p.status);
+export const STATUS_ORDER: readonly DisplayStatus[] = ["eligible", "a_completer", "sans_condition", "non_eligible"];
+export const STATUS_LABELS: Record<DisplayStatus, string> = {
   eligible: "Accessibles avec votre profil",
   a_completer: "À compléter : il manque des informations",
+  sans_condition: "Conditions d'accès non renseignées",
   non_eligible: "Conditions non remplies",
 };
 
@@ -133,9 +139,9 @@ export function buildProfile(form: ProfileForm, thisYear = new Date().getFullYea
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, profile };
 }
 
-/** Formations rangées par statut, dans l'ordre éligible → à compléter → non éligible (groupes vides retirés). */
-export function groupByStatus(programs: ProgramResult[]): { status: OrientationStatus; programs: ProgramResult[] }[] {
-  return STATUS_ORDER.map((status) => ({ status, programs: programs.filter((p) => p.status === status) })).filter(
+/** Formations rangées par statut, dans l'ordre de STATUS_ORDER (groupes vides retirés). */
+export function groupByStatus(programs: ProgramResult[]): { status: DisplayStatus; programs: ProgramResult[] }[] {
+  return STATUS_ORDER.map((status) => ({ status, programs: programs.filter((p) => displayStatus(p) === status) })).filter(
     (group) => group.programs.length > 0,
   );
 }

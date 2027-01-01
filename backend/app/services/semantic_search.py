@@ -33,6 +33,7 @@ class SearchPassage:
     text: str
     score: float
     embedding: list[float]
+    url: str | None = None
 
 
 def _normalized_text(text: str) -> str:
@@ -158,6 +159,7 @@ class SemanticSearchService:
                     text=chunk.content_text,
                     score=float(score),
                     embedding=[float(value) for value in chunk.embedding],
+                    url=metadata.get("url"),
                 )
             )
 

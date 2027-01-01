@@ -10,10 +10,10 @@ describe("menu selon le rôle", () => {
   });
 
   it("un candidat voit ses démarches mais pas la gestion", () => {
-    const menu = hrefs(menuFor("candidate"));
-    expect(menu).toContain("/preinscription");
-    expect(menu).toContain("/rendez-vous");
-    expect(menu).not.toContain("/gestion");
+    // dans l'ordre du parcours : préinscription, QCM, puis rendez-vous
+    expect(hrefs(menuFor("candidate"))).toEqual([
+      "/", "/formations", "/orientation", "/preinscription", "/qcm", "/rendez-vous",
+    ]);
   });
 
   it("le personnel voit la gestion mais pas les démarches du candidat", () => {

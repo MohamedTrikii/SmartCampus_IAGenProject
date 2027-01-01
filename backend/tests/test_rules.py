@@ -127,6 +127,8 @@ def test_prepa_requires_math_section(client, admin):
     assert by_code["IIT-PREPA"]["status"] == "non_eligible"
     assert by_code["IIT-PREPA"]["reasons"] == [PREPA_MATH["message"]]
     assert by_code["IIT-LIC-INFO"]["status"] == "eligible"  # la règle ne vise que les prépas
+    # …donc rien ne permet de dire que la licence est accessible : l'interface doit le savoir
+    assert by_code["IIT-PREPA"]["has_conditions"] is True and by_code["IIT-LIC-INFO"]["has_conditions"] is False
     assert "décision d'admission appartient à l'établissement" in ko["disclaimer"]
 
 

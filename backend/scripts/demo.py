@@ -274,7 +274,7 @@ def prepare_demo(
         report.warnings.append("Aucun créneau d'entretien libre : le parcours rendez-vous sera vide. Lancez d'abord "
                                "le script sans --dry-run (compte admin créé par scripts.seed).")
     if report.eligibility_rules == 0:
-        report.warnings.append("Aucune règle d'éligibilité : toutes les formations paraîtront « accessibles » dans "
+        report.warnings.append("Aucune règle d'éligibilité : toutes les formations seront « conditions non renseignées » dans "
                                "l'orientation. Elles doivent être saisies par un responsable académique (/rules).")
     if settings.demo_candidate_password == "Candidat123!" or settings.admin_password == "Admin123!":
         report.warnings.append("Mots de passe de démo par défaut : changez-les dans .env hors poste de développement.")

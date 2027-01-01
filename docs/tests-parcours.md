@@ -9,7 +9,9 @@ Ils tournent dans la CI à chaque PR (job **parcours (Playwright)**, avec Postgr
 |---|---|---|
 | `candidat.e2e.ts` | visiteur → formations → chat → compte → préinscription → QCM → rendez-vous → décision | donnée absente affichée « non communiquée » ; compte demandé seulement pour une démarche ; conversation conservée après l'inscription ; soumission impossible sans consentement ; QCM fermé avant l'examen du dossier ; acceptation par une personne, visible par le candidat |
 | `responsable.e2e.ts` | dépôt d'un PDF → indexation → publication → réponse du chat avec sa source | document jamais cité avant sa publication ni après son retrait |
+| `ecrans.e2e.ts` | chaque écran ouvert avec chaque rôle (visiteur, candidat et 5 rôles du personnel) | aucune requête refusée, aucune erreur affichée, aucun débordement en 1200 et 375 px (SA-100) |
 | `acces.e2e.ts` | pages protégées | visiteur envoyé à la connexion ; candidat refusé sur les pages de gestion |
+| `interface.e2e.ts` | menu mobile, orientation, adresse inconnue | en-tête sur une ligne en 375 px ; aucune formation dite accessible sans condition saisie ; page 404 en français |
 
 ## Ce qui est simulé
 

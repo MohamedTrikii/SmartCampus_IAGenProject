@@ -134,3 +134,21 @@ jobs:
             frontend/playwright-report
             frontend/test-results
           retention-days: 7
+
+  docker:
+    name: images Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker-compose.yml est valide
+        run: cp .env.example .env && docker compose config -q
+      - name: backend avec la recherche documentaire (INSTALL_RAG=true)
+        run: |
+          docker build --build-arg INSTALL_RAG=true -t smartcampus-backend ./backend
+          docker run --rm smartcampus-backend python -c "import sentence_transformers, app.main"
+      - name: frontend
+        run: |
+          docker build -t smartcampus-frontend ./frontend
+          docker run -d --rm --name frontend -p 3000:3000 smartcampus-frontend
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS -o /dev/null http://localhost:3000/

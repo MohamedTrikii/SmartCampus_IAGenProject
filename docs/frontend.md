@@ -1,7 +1,8 @@
 # Frontend : squelette commun du Sprint 3 (SA-100)
 
-Point de départ des écrans du Sprint 3. La route, l'entrée du menu et la garde d'accès de chaque écran
-existent déjà : chaque responsable remplace la page d'attente par son écran, sans toucher au reste.
+Base commune des écrans. Tous les écrans du Sprint 3 sont en place ; `e2e/ecrans.e2e.ts` ouvre chacun d'eux avec
+chaque rôle, en grand et en largeur mobile, et échoue si une requête est refusée, si une erreur s'affiche ou si la
+page déborde (voir `tests-parcours.md`). Un nouvel écran ajouté dans `navigation.ts` est testé automatiquement.
 
 ## Où sont les choses
 

@@ -44,6 +44,7 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE`, `APPLICATION_PROGRAM_MISMATCH` |
 | 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
 | 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
+| 429 | `RATE_LIMITED` (chat et connexion ; attendre `Retry-After` secondes) |
 | 503 | `LLM_UNAVAILABLE`, `RAG_SEARCH_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
@@ -63,7 +64,7 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/auth/register` | 🌐 (+ `X-Session-Id` facultatif) | `{"email","password" (≥ 8),"full_name"}` → `201 UserOut` (rôle `candidate`). Si `X-Session-Id` est fourni, la session anonyme est **rattachée** au compte (historique conservé). 409 si email déjà utilisé. |
-| POST | `/auth/login` | 🌐 | formulaire OAuth2 `username` (email), `password` → `{"access_token","token_type":"bearer"}` · 401 sinon |
+| POST | `/auth/login` | 🌐 | formulaire OAuth2 `username` (email), `password` → `{"access_token","token_type":"bearer"}` · 401 sinon · 429 après 10 échecs en une minute pour cet email |
 | GET | `/auth/me` | 🔒 tous rôles | → `UserOut {"id","email","full_name","role","created_at"}` |
 | PATCH | `/users/{id}/role` | 🔒 `admin` | `{"role"}` → `UserOut` · 403 pour les autres rôles · 404 si inconnu |
 
@@ -104,7 +105,7 @@ Voir `docs/synchro-catalogue.md`.
 ### Conversation (SA-35, SA-24, SA-27)
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
-| POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language","sources"?,"login_required"?,"pending_action"?}` (`fr`, `ar`, `tn`, `arabizi`) ; `sources` = `[{"ref","document_id","titre","version","page","section"}]`, présent seulement si la réponse cite un document officiel `[n]` ; `login_required` (`preinscription`, `rendez_vous`, `entretien`, `suivi`), présent seulement pour un visiteur sans compte qui veut commencer cette démarche ; `pending_action` = `{"name","expires_at"}`, présent seulement quand la réponse est la question de confirmation d'une action de l'agent (l'interface affiche Confirmer / Annuler, qui envoient « Confirmer » / « Annuler » : le backend décide comme pour un « oui » / « non » tapé) · 503 `LLM_UNAVAILABLE` |
+| POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language","sources"?,"login_required"?,"pending_action"?}` (`fr`, `ar`, `tn`, `arabizi`) ; `sources` = `[{"ref","document_id","titre","version","page","section","url"?}]` (`url` = page ou PDF du site officiel, absent pour un PDF déposé), présent seulement si la réponse cite un document officiel `[n]` ; `login_required` (`preinscription`, `rendez_vous`, `entretien`, `suivi`), présent seulement pour un visiteur sans compte qui veut commencer cette démarche ; `pending_action` = `{"name","expires_at"}`, présent seulement quand la réponse est la question de confirmation d'une action de l'agent (l'interface affiche Confirmer / Annuler, qui envoient « Confirmer » / « Annuler » : le backend décide comme pour un « oui » / « non » tapé) · 503 `LLM_UNAVAILABLE` |
 | POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "conversation_id"?, "candidate_id"?}` → `{"conversation_id","answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés ; question et réponse enregistrées dans la conversation ; `has_reliable_answer` faux si aucun passage n'est cité · 403 si `candidate_id` ≠ compte connecté · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
 | GET | `/chat/conversations` | 👤 | conversations visibles (voir règles ci-dessous), plus récentes d'abord |
 | GET | `/chat/conversations/{id}/messages` | 👤 | historique ordonné · 404 si la conversation n'est pas visible |
@@ -214,7 +215,7 @@ Les responsables définissent les règles en base (`business_rules`), sans touch
 | POST | `/rules` | 🔒 idem* | `{"kind" (eligibility, discount, required_info), "name", "institution_code"?, "program_level"?, "program_code"?, "field", "operator"?, "value"?, "discount_percent"?, "fee_type"?, "question"?, "message"?, "priority"?, "is_active"?}` → `201 RuleOut` · 422 `INVALID_RULE` |
 | PUT | `/rules/{id}` | 🔒 idem* | remplace la règle · 404 `RULE_NOT_FOUND` |
 | DELETE | `/rules/{id}` | 🔒 idem* | → `204` |
-| POST | `/orientation/evaluate` | 🌐 | `{"profile": {"bac_section","bac_average","math_grade","bac_year","current_level","interests","city","payment_mode" (full, installments)} (tout facultatif), "program_codes"?, "institution_code"?, "program_level"?}` → `{"questions": [{"field","question","priority"}], "programs": [{"code","status" (eligible, non_eligible, a_completer),"reasons","missing_fields","fees": [{"amount","discount_percent","final_amount",…}],"possible_discounts"}], "disclaimer"}` · **pré-orientation indicative**, jamais une décision |
+| POST | `/orientation/evaluate` | 🌐 | `{"profile": {"bac_section","bac_average","math_grade","bac_year","current_level","interests","city","payment_mode" (full, installments)} (tout facultatif), "program_codes"?, "institution_code"?, "program_level"?}` → `{"questions": [{"field","question","priority"}], "programs": [{"code","status" (eligible, non_eligible, a_completer),"has_conditions" (false = aucune condition d'accès saisie : ne pas présenter comme accessible),"reasons","missing_fields","fees": [{"amount","discount_percent","final_amount",…}],"possible_discounts"}], "disclaimer"}` · **pré-orientation indicative**, jamais une décision |
 
 \* un responsable académique ne gère que les règles de son établissement (403 `OUT_OF_SCOPE`, y compris pour une règle générale).
 

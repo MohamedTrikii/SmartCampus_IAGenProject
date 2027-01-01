@@ -1,0 +1,41 @@
+import { expect, Page, test } from "@playwright/test";
+import { canSee, PAGES } from "../src/lib/navigation";
+import { ADMIN, createAccount, openAs } from "./outils";
+
+const ROLES = ["admin", "direction", "academic_iit", "academic_isb", "interviewer", "candidate"] as const;
+
+/** Ouvre chaque page permise et relève tout ce qui ne va pas : requête refusée, erreur affichée, débordement. */
+async function problems(page: Page, role: string | null) {
+  const found: string[] = [];
+  let current = "";
+  page.on("response", (r) => {
+    if (r.url().includes("/api/v1/") && r.status() >= 400) found.push(`${current} : ${r.status()} ${r.url()}`);
+  });
+  page.on("pageerror", (e) => found.push(`${current} : ${e.message}`));
+  for (const { href, audience } of PAGES.filter((p) => canSee(p.audience, role))) {
+    current = href;
+    await page.goto(href, { waitUntil: "networkidle" });
+    await expect(page.getByText("Chargement…"), href).toHaveCount(0);
+    await expect(page.locator("main h1").first(), href).toBeVisible();
+    for (const alert of await page.locator("main .error:visible, main [role=alert]:visible").allInnerTexts())
+      found.push(`${href} : « ${alert} »`);
+    for (const width of [1200, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (extra > 0) found.push(`${href} : déborde de ${extra} px à ${width} px de large`);
+    }
+  }
+  return found;
+}
+
+test("visiteur : chaque écran s'ouvre sans erreur, aussi sur mobile", async ({ page }) => {
+  expect(await problems(page, null)).toEqual([]);
+});
+
+for (const role of ROLES) {
+  test(`${role} : chaque écran permis s'ouvre sans erreur, aussi sur mobile`, async ({ browser, request }) => {
+    const account = role === "admin" ? ADMIN
+      : await createAccount(request, `ecrans.${role.replace("_", "-")}.adresse.assez.longue@exemple.tn`, "Compte Fictif", role === "candidate" ? undefined : role);
+    expect(await problems(await openAs(browser, account), role)).toEqual([]);
+  });
+}
