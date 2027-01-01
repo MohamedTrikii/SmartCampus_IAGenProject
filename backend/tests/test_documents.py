@@ -188,6 +188,45 @@ def test_admin_publishes_and_unpublishes_a_document(client, storage):
         assert missing.json()["code"] == "DOCUMENT_NOT_FOUND"
 
 
+def test_admin_reads_the_file_and_the_indexing_state_before_publishing(client, db, storage):
+    admin = login(client, *ADMIN)
+    pdf = make_pdf(["Règlement des études"])
+    document_id = client.post(
+        API, files={"file": ("r.pdf", pdf, "application/pdf")},
+        data={"title": "Règlement", "doc_type": "reglement"}, headers=admin,
+    ).json()["id"]
+
+    fiche = client.get(f"{API}/{document_id}", headers=admin).json()
+    assert fiche["has_file"] is True
+    assert fiche["created_at"]
+    assert fiche["indexing"] == {"state": "jamais_indexe", "chunks": 0, "searchable": 0, "indexed_at": None,
+                                 "error": None}
+
+    file = client.get(f"{API}/{document_id}/file", headers=admin)
+    assert file.status_code == 200
+    assert file.headers["content-type"] == "application/pdf"
+    assert file.content == pdf
+
+    register(client, "sa93-candidat@test.tn")
+    candidate = login(client, "sa93-candidat@test.tn", "motdepasse1")
+    assert client.get(f"{API}/{document_id}/file", headers=candidate).status_code == 403
+    assert client.get(f"{API}/{document_id}/file").status_code == 401
+    assert client.get(f"{API}/999999/file", headers=admin).status_code == 404
+
+
+def test_file_outside_the_documents_folder_is_never_served(client, db, storage, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("ailleurs") / "secret.pdf"
+    outside.write_bytes(make_pdf(["secret"]))
+    document = OfficialDocument(title="Ailleurs", doc_type="brochure", file_path=str(outside))
+    db.add(document)
+    db.commit()
+    document_id = document.id
+
+    admin = login(client, *ADMIN)
+    assert client.get(f"{API}/{document_id}/file", headers=admin).status_code == 404
+    assert client.get(f"{API}/{document_id}", headers=admin).json()["has_file"] is False
+
+
 def test_list_filters_documents_waiting_for_publication(client, storage):
     admin = login(client, *ADMIN)
     waiting = upload(client, admin, "Guide du candidat")

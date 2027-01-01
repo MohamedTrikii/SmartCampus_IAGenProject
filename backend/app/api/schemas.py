@@ -46,6 +46,7 @@ class RoleUpdateIn(BaseModel):
 
 # --- catalogue ---
 class InstitutionOut(ORM):
+    id: int
     code: str
     name: str
     city: str | None
@@ -174,6 +175,17 @@ class MessageOut(ORM):
     content: str
     language: str | None
     created_at: datetime
+
+
+class DocumentIndexingOut(ORM):
+    # a_jour | en_cours | erreur | jamais_indexe | modifie_depuis_indexation | autre_modele | source_inaccessible
+    state: str
+    chunks: int
+    searchable: int  # consultables par le chat
+    indexed_at: datetime | None
+    error: str | None  # message de la dernière indexation si elle a échoué
+
+
 class OfficialDocumentOut(ORM):
     id: int
     title: str
@@ -181,6 +193,14 @@ class OfficialDocumentOut(ORM):
     institution_id: int | None
     source_url: str | None
     is_validated: bool
+    # suivi (SA-93, SA-94)
+    http_status: int | None  # réponse du site à la dernière synchronisation
+    created_at: datetime
+    last_fetched_at: datetime | None
+    last_changed_at: datetime | None
+    has_file: bool = False  # PDF gardé sur le serveur : GET /rag/documents/{id}/file
+    indexing: DocumentIndexingOut | None = None
+
 
 class RagChunksStatusOut(BaseModel):
     total: int

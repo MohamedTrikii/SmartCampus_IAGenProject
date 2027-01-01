@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 from app.db.models import OfficialDocument, RagChunk
-from app.services.rag_status import rag_status
+from app.services.rag_status import document_indexes, rag_status
 from conftest import ADMIN, login, register
 
 INDEXED_AT = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
@@ -118,3 +118,29 @@ def test_status_is_admin_only(client):
     register(client, "sa94-candidat@test.tn", "motdepasse1")
     candidate = login(client, "sa94-candidat@test.tn", "motdepasse1")
     assert client.get("/api/v1/rag/status", headers=candidate).status_code == 403
+
+
+def test_each_document_reports_its_own_indexing_state(db):
+    ok = _document(db, "À jour", changed_at=INDEXED_AT)
+    never = _document(db, "Jamais indexé")
+    changed = _document(db, "Modifié", changed_at=INDEXED_AT + timedelta(days=1))
+    old_model = _document(db, "Ancien modèle")
+    broken = _document(db, "Lien cassé", http_status=404)
+    draft = _document(db, "Non publié", validated=False, url="https://iit.tn/x.pdf")
+    _chunk(db, "s-0", str(ok.id))
+    _chunk(db, "s-1", str(ok.id), text="court", created_at=INDEXED_AT + timedelta(hours=1))
+    _chunk(db, "s-2", str(changed.id))
+    _chunk(db, "s-3", str(old_model.id), model="ancien-modele")
+    _chunk(db, "s-4", str(broken.id))
+    _chunk(db, "s-5", "autre-id", metadata={"url": draft.source_url})
+    _chunk(db, "s-6", "inconnu")
+
+    documents = [ok, never, changed, old_model, broken, draft]
+    indexes = document_indexes(db, documents)
+    assert [indexes[d.id].state for d in documents] == [
+        "a_jour", "jamais_indexe", "modifie_depuis_indexation", "autre_modele", "source_inaccessible", "a_jour",
+    ]
+    assert (indexes[ok.id].chunks, indexes[ok.id].searchable) == (2, 1)
+    assert indexes[ok.id].indexed_at == INDEXED_AT + timedelta(hours=1)
+    assert (indexes[draft.id].chunks, indexes[draft.id].searchable) == (1, 0)
+    assert indexes[never.id].indexed_at is None

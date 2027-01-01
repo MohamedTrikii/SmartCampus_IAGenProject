@@ -132,6 +132,8 @@ classDiagram
       is_validated
       last_fetched_at
       last_changed_at
+      indexing_started_at
+      index_error
     }
     class CatalogSyncRun {
       trigger : cli|schedule|api
