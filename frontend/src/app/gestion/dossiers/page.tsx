@@ -30,8 +30,9 @@ import { useCurrentUser } from "@/lib/useCurrentUser";
 
 type TabKey = "applications" | "equivalences" | "interviews";
 
+const PAGE_SIZE = 50;
+
 const APP_STATUSES = [
-  "brouillon",
   "soumise",
   "en_traitement",
   "complement_demande",
@@ -97,25 +98,37 @@ export default function GestionDossiersPage() {
 
   const [comment, setComment] = useState<string>("");
   const [finalizeOnReport, setFinalizeOnReport] = useState<boolean>(false);
+  const [page, setPage] = useState<number>(0);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
 
+  const canViewEquivalences = Boolean(user && user.role !== "interviewer");
+
   const loadData = useCallback(async () => {
+    if (!user) return;
     setError(undefined);
     const [progs, apps, eqs, comps] = await Promise.all([
       fetchPrograms(),
       fetchApplications({
         status: tab === "applications" ? filterStatus || undefined : undefined,
         program_code: filterProgram || undefined,
+        limit: PAGE_SIZE,
+        offset: tab === "applications" ? page * PAGE_SIZE : 0,
       }),
-      fetchEquivalences({
-        status: tab === "equivalences" ? filterStatus || undefined : undefined,
-        program_code: filterProgram || undefined,
-      }),
+      canViewEquivalences
+        ? fetchEquivalences({
+            status: tab === "equivalences" ? filterStatus || undefined : undefined,
+            program_code: filterProgram || undefined,
+            limit: PAGE_SIZE,
+            offset: tab === "equivalences" ? page * PAGE_SIZE : 0,
+          })
+        : Promise.resolve([] as EquivalenceItem[]),
       fetchCompetencyReports({
         program_code: filterProgram || undefined,
         has_unreliable: tab === "interviews" ? filterUnreliable || undefined : undefined,
+        limit: PAGE_SIZE,
+        offset: tab === "interviews" ? page * PAGE_SIZE : 0,
       }),
     ]);
     setPrograms(progs);
@@ -125,7 +138,19 @@ export default function GestionDossiersPage() {
     setSelectedAppRef((prev) => (apps.some((a) => a.reference === prev) ? prev : apps[0]?.reference ?? ""));
     setSelectedEqRef((prev) => (eqs.some((e) => e.reference === prev) ? prev : eqs[0]?.reference ?? ""));
     setSelectedCompId((prev) => (comps.some((c) => c.id === prev) ? prev : comps[0]?.id ?? ""));
-  }, [tab, filterProgram, filterStatus, filterUnreliable]);
+  }, [user, canViewEquivalences, tab, filterProgram, filterStatus, filterUnreliable, page]);
+
+  useEffect(() => {
+    if (user && !canViewEquivalences && tab === "equivalences") {
+      setTab("applications");
+      setPage(0);
+    }
+  }, [user, canViewEquivalences, tab]);
+
+  useEffect(() => {
+    setComment("");
+    setFinalizeOnReport(false);
+  }, [selectedAppRef, selectedEqRef, selectedCompId, tab]);
 
   useEffect(() => {
     if (!user) return;
@@ -191,6 +216,7 @@ export default function GestionDossiersPage() {
     try {
       await changeApplicationStatus(selectedApp.reference, targetStatus, comment);
       setComment("");
+      setFinalizeOnReport(false);
       setNotice(`Dossier ${selectedApp.reference} passé à « ${STATUS_LABELS[targetStatus] ?? targetStatus} ».`);
       await loadData();
       setAppHistory(await fetchApplicationHistory(selectedApp.reference));
@@ -213,6 +239,7 @@ export default function GestionDossiersPage() {
     try {
       await changeEquivalenceStatus(selectedEq.reference, targetStatus, comment);
       setComment("");
+      setFinalizeOnReport(false);
       setNotice(`Équivalence ${selectedEq.reference} passée à « ${STATUS_LABELS[targetStatus] ?? targetStatus} ».`);
       await loadData();
       setEqHistory(await fetchEquivalenceHistory(selectedEq.reference));
@@ -251,6 +278,7 @@ export default function GestionDossiersPage() {
     try {
       await decideEquivalenceReport(selectedEq.reference, reportId, status, comment, finalizeOnReport);
       setComment("");
+      setFinalizeOnReport(false);
       setNotice(`Rapport d'équivalence marqué « ${STATUS_LABELS[status]} ».`);
       await loadData();
       const [hist, reps] = await Promise.all([
@@ -269,8 +297,43 @@ export default function GestionDossiersPage() {
   const onTabChange = (next: TabKey) => {
     setTab(next);
     setFilterStatus("");
+    setPage(0);
+    setComment("");
+    setFinalizeOnReport(false);
     setError(undefined);
     setNotice(undefined);
+  };
+
+  const renderPagination = (count: number) => {
+    if (page === 0 && count < PAGE_SIZE) return null;
+    return (
+      <div className="courses-actions" style={{ marginTop: "0.75rem" }}>
+        {count === PAGE_SIZE && (
+          <p className="muted" style={{ margin: 0 }}>
+            Affichage limité à {PAGE_SIZE} éléments par page — utilisez la pagination ou affinez les filtres.
+          </p>
+        )}
+        <div className="courses-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={page === 0 || busy}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+          >
+            Précédent
+          </button>
+          <span className="muted">Page {page + 1}</span>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={count < PAGE_SIZE || busy}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Suivant
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -298,13 +361,15 @@ export default function GestionDossiersPage() {
             >
               Préinscriptions ({applications.length})
             </button>
-            <button
-              type="button"
-              className={`tab-btn ${tab === "equivalences" ? "active" : ""}`}
-              onClick={() => onTabChange("equivalences")}
-            >
-              Équivalences ({equivalences.length})
-            </button>
+            {canViewEquivalences && (
+              <button
+                type="button"
+                className={`tab-btn ${tab === "equivalences" ? "active" : ""}`}
+                onClick={() => onTabChange("equivalences")}
+              >
+                Équivalences ({equivalences.length})
+              </button>
+            )}
             <button
               type="button"
               className={`tab-btn ${tab === "interviews" ? "active" : ""}`}
@@ -317,7 +382,13 @@ export default function GestionDossiersPage() {
           <div className="filters-row">
             <label>
               Formation
-              <select value={filterProgram} onChange={(e) => setFilterProgram(e.target.value)}>
+              <select
+                value={filterProgram}
+                onChange={(e) => {
+                  setFilterProgram(e.target.value);
+                  setPage(0);
+                }}
+              >
                 <option value="">Toutes</option>
                 {programs.map((p) => (
                   <option key={p.code} value={p.code}>
@@ -330,7 +401,13 @@ export default function GestionDossiersPage() {
             {tab !== "interviews" ? (
               <label>
                 Statut
-                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => {
+                    setFilterStatus(e.target.value);
+                    setPage(0);
+                  }}
+                >
                   <option value="">Tous</option>
                   {(tab === "applications" ? APP_STATUSES : EQ_STATUSES).map((s) => (
                     <option key={s} value={s}>
@@ -342,7 +419,13 @@ export default function GestionDossiersPage() {
             ) : (
               <label>
                 Fiabilité des réponses
-                <select value={filterUnreliable} onChange={(e) => setFilterUnreliable(e.target.value)}>
+                <select
+                  value={filterUnreliable}
+                  onChange={(e) => {
+                    setFilterUnreliable(e.target.value);
+                    setPage(0);
+                  }}
+                >
                   <option value="">Toutes</option>
                   <option value="true">Avec réponses non fiables</option>
                   <option value="false">Toutes évaluables</option>
@@ -378,6 +461,7 @@ export default function GestionDossiersPage() {
                     </button>
                   ))
                 )}
+                {renderPagination(applications.length)}
               </div>
 
               <div className="program-detail">
@@ -472,7 +556,7 @@ export default function GestionDossiersPage() {
           </section>
         )}
 
-        {tab === "equivalences" && (
+        {tab === "equivalences" && canViewEquivalences && (
           <section className="panel-card">
             <div className="catalog-split">
               <div className="program-list">
@@ -496,6 +580,7 @@ export default function GestionDossiersPage() {
                     </button>
                   ))
                 )}
+                {renderPagination(equivalences.length)}
               </div>
 
               <div className="program-detail">
@@ -699,6 +784,7 @@ export default function GestionDossiersPage() {
                     </button>
                   ))
                 )}
+                {renderPagination(competencyReports.length)}
               </div>
 
               <div className="program-detail">

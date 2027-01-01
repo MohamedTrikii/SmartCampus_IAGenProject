@@ -284,3 +284,131 @@ def test_staff_lists_filters_and_updates_application_status_via_workflow(client)
     history = client.get(f"/api/v1/applications/{ref}/history", headers=iit_mgr)
     assert history.status_code == 200
     assert [h["new_status"] for h in history.json()] == ["soumise", "en_traitement", "en_attente_qcm"]
+
+
+def test_candidate_cannot_use_status_route(client, db):
+    headers, draft = _candidate_with_draft(client, "sa97-cand-block@test.tn")
+    ref = draft["reference"]
+    submitted = client.post(
+        f"/api/v1/applications/{ref}/submit",
+        json={"program_code": "IIT-ING-GI", "consent": True, "consent_text_version": "v1"},
+        headers=headers,
+    )
+    assert submitted.status_code == 200
+
+    for target_status, attempt in (
+        (ApplicationStatus.en_attente_qcm, "qcm_termine"),
+        (ApplicationStatus.prete_entretien, "entretien_planifie"),
+    ):
+        app_row = db.scalar(select(Application).where(Application.reference == ref))
+        app_row.status = target_status
+        db.commit()
+
+        res = client.post(
+            f"/api/v1/applications/{ref}/status",
+            json={"status": attempt},
+            headers=headers,
+        )
+        assert res.status_code == 403, res.text
+        assert res.json()["code"] == "FORBIDDEN"
+
+
+def test_interviewer_cannot_mark_entretien_planifie_without_appointment(client, db):
+    from conftest import user_with_role
+
+    headers, draft = _candidate_with_draft(client, "sa97-no-appt@test.tn")
+    ref = draft["reference"]
+    assert (
+        client.post(
+            f"/api/v1/applications/{ref}/submit",
+            json={"program_code": "IIT-ING-GI", "consent": True, "consent_text_version": "v1"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+
+    app_row = db.scalar(select(Application).where(Application.reference == ref))
+    app_row.status = ApplicationStatus.prete_entretien
+    db.commit()
+
+    interviewer = user_with_role(client, "sa97-interviewer@test.tn", "interviewer")
+    res = client.post(
+        f"/api/v1/applications/{ref}/status",
+        json={"status": "entretien_planifie"},
+        headers=interviewer,
+    )
+    assert res.status_code == 409, res.text
+    assert res.json()["code"] == "INVALID_TRANSITION"
+
+    db.expire_all()
+    saved = db.scalar(select(Application).where(Application.reference == ref))
+    assert saved.status == ApplicationStatus.prete_entretien
+
+
+def test_application_refusal_requires_comment_via_api(client):
+    from conftest import user_with_role
+
+    headers, draft = _candidate_with_draft(client, "sa97-refuse@test.tn")
+    ref = draft["reference"]
+    assert (
+        client.post(
+            f"/api/v1/applications/{ref}/submit",
+            json={"program_code": "IIT-ING-GI", "consent": True, "consent_text_version": "v1"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+
+    iit_mgr = user_with_role(client, "sa97-iit-refuse@test.tn", "academic_iit")
+    assert (
+        client.post(
+            f"/api/v1/applications/{ref}/status",
+            json={"status": "en_traitement"},
+            headers=iit_mgr,
+        ).status_code
+        == 200
+    )
+
+    for bad_payload in ({"status": "refusee"}, {"status": "refusee", "comment": "   "}):
+        res = client.post(f"/api/v1/applications/{ref}/status", json=bad_payload, headers=iit_mgr)
+        assert res.status_code == 409, res.text
+        assert res.json()["code"] == "INVALID_TRANSITION"
+
+    ok = client.post(
+        f"/api/v1/applications/{ref}/status",
+        json={"status": "refusee", "comment": "Dossier incomplet"},
+        headers=iit_mgr,
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["status"] == "refusee"
+    assert ok.json()["reviewer_comment"] == "Dossier incomplet"
+
+
+def test_staff_list_excludes_drafts(client):
+    from conftest import ADMIN, user_with_role
+
+    register(client, "sa97-draft-cand@test.tn")
+    cand_headers = login(client, "sa97-draft-cand@test.tn", "motdepasse1")
+    created = client.post("/api/v1/applications", json={"program_code": "IIT-ING-GI"}, headers=cand_headers)
+    assert created.status_code == 201
+    ref = created.json()["reference"]
+
+    iit_mgr = user_with_role(client, "sa97-iit-draft@test.tn", "academic_iit")
+    direction = user_with_role(client, "sa97-dir-draft@test.tn", "direction")
+    interviewer = user_with_role(client, "sa97-int-draft@test.tn", "interviewer")
+    admin = login(client, *ADMIN)
+
+    for staff_headers in (iit_mgr, direction, interviewer, admin):
+        refs = [a["reference"] for a in client.get("/api/v1/applications", headers=staff_headers).json()]
+        assert ref not in refs
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{ref}/submit",
+            json={"consent": True, "consent_text_version": "v1"},
+            headers=cand_headers,
+        ).status_code
+        == 200
+    )
+    refs_after = [a["reference"] for a in client.get("/api/v1/applications", headers=iit_mgr).json()]
+    assert ref in refs_after

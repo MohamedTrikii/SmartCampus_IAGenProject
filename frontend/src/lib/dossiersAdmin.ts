@@ -159,10 +159,10 @@ export function requiresDecisionComment(targetStatus: string): boolean {
   return targetStatus === "refusee" || targetStatus === "refuse";
 }
 
-function buildQuery(params: Record<string, string | undefined>): string {
+function buildQuery(params: Record<string, string | number | undefined>): string {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
-    if (v) qs.set(k, v);
+    if (v !== undefined && v !== "") qs.set(k, String(v));
   }
   const s = qs.toString();
   return s ? `?${s}` : "";
@@ -170,8 +170,12 @@ function buildQuery(params: Record<string, string | undefined>): string {
 
 export const fetchPrograms = () => api.get<ProgramItem[]>("/programs");
 
-export const fetchApplications = (filters?: { status?: string; program_code?: string }) =>
-  api.get<ApplicationItem[]>(`/applications${buildQuery(filters ?? {})}`);
+export const fetchApplications = (filters?: {
+  status?: string;
+  program_code?: string;
+  limit?: number;
+  offset?: number;
+}) => api.get<ApplicationItem[]>(`/applications${buildQuery(filters ?? {})}`);
 
 export const fetchApplicationHistory = (reference: string) =>
   api.get<StatusHistoryItem[]>(`/applications/${encodeURIComponent(reference)}/history`);
@@ -182,8 +186,12 @@ export const changeApplicationStatus = (reference: string, status: string, comme
     comment: comment?.trim() || null,
   });
 
-export const fetchEquivalences = (filters?: { status?: string; program_code?: string }) =>
-  api.get<EquivalenceItem[]>(`/equivalences${buildQuery(filters ?? {})}`);
+export const fetchEquivalences = (filters?: {
+  status?: string;
+  program_code?: string;
+  limit?: number;
+  offset?: number;
+}) => api.get<EquivalenceItem[]>(`/equivalences${buildQuery(filters ?? {})}`);
 
 export const fetchEquivalenceHistory = (reference: string) =>
   api.get<StatusHistoryItem[]>(`/equivalences/${encodeURIComponent(reference)}/history`);
@@ -216,5 +224,9 @@ export const changeEquivalenceStatus = (reference: string, status: string, comme
     comment: comment?.trim() || null,
   });
 
-export const fetchCompetencyReports = (filters?: { program_code?: string; has_unreliable?: string }) =>
-  api.get<CompetencyReportItem[]>(`/interviews/reports${buildQuery(filters ?? {})}`);
+export const fetchCompetencyReports = (filters?: {
+  program_code?: string;
+  has_unreliable?: string;
+  limit?: number;
+  offset?: number;
+}) => api.get<CompetencyReportItem[]>(`/interviews/reports${buildQuery(filters ?? {})}`);

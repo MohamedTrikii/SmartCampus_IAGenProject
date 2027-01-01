@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import CurrentUser, DbDep, require_roles
 from app.core.errors import ApiError
 from app.db.models import Program, User, UserRole
-from app.db.models_workflow import Application, ApplicationStatus, StatusHistory
+from app.db.models_workflow import Application, ApplicationStatus, Appointment, AppointmentStatus, StatusHistory
 from app.domain.workflow import CANDIDAT, RESP_ENTRETIEN, RESPONSABLE, TransitionError, change_status
 from app.services.applications import create_application
 
@@ -214,6 +214,7 @@ def list_applications(
     if user.role == UserRole.candidate:
         query = query.where(Application.candidate_id == user.id)
     elif user.role in MANAGER_ROLES:
+        query = query.where(Application.status != ApplicationStatus.brouillon)
         scope = SCOPE_BY_ROLE.get(user.role)
         if scope:
             query = query.join(Program, Application.program_id == Program.id).where(
@@ -251,15 +252,32 @@ def change_application_status(
     db: DbDep,
     user: CurrentUser,
 ) -> ApplicationOut:
-    application = _visible_application(db, reference, user, lock=True)
-    if user.role == UserRole.candidate:
-        actor = CANDIDAT
-    elif user.role == UserRole.interviewer:
-        actor = RESP_ENTRETIEN
-    elif user.role in DECISION_ROLES:
-        actor = RESPONSABLE
-    else:
+    if user.role not in DECISION_ROLES:
         raise ApiError(status.HTTP_403_FORBIDDEN, "Droits insuffisants pour modifier le statut.", "FORBIDDEN")
+    application = _visible_application(db, reference, user, lock=True)
+    actor = RESP_ENTRETIEN if user.role == UserRole.interviewer else RESPONSABLE
+
+    if payload.status == ApplicationStatus.entretien_planifie:
+        has_appointment = db.scalar(
+            select(Appointment.id)
+            .where(
+                Appointment.application_id == application.id,
+                Appointment.status.in_(
+                    (
+                        AppointmentStatus.en_attente,
+                        AppointmentStatus.confirme,
+                        AppointmentStatus.reporte,
+                    )
+                ),
+            )
+            .limit(1)
+        )
+        if has_appointment is None:
+            raise ApiError(
+                status.HTTP_409_CONFLICT,
+                "Un rendez-vous actif est requis pour passer le dossier à entretien_planifie.",
+                "INVALID_TRANSITION",
+            )
 
     try:
         change_status(
