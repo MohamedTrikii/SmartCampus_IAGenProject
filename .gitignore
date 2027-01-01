@@ -27,6 +27,8 @@ out/
 next-env.d.ts
 npm-debug.log*
 *.tsbuildinfo
+/frontend/test-results/
+/frontend/playwright-report/
 
 # --- Évaluation LLM ---
 llm-eval/results/
