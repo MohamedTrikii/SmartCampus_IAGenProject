@@ -42,10 +42,10 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
 | 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND`, `REPORT_NOT_FOUND`, `INTERVIEW_SESSION_NOT_FOUND`, `APPLICATION_NOT_FOUND` |
 | 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE`, `APPLICATION_PROGRAM_MISMATCH` |
-| 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
-| 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
+| 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT`, `AUDIO_TOO_LONG`, `AUDIO_FORMAT` |
+| 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING`, `NO_SPEECH` |
 | 429 | `RATE_LIMITED` (chat et connexion ; attendre `Retry-After` secondes) |
-| 503 | `LLM_UNAVAILABLE`, `RAG_SEARCH_UNAVAILABLE` |
+| 503 | `LLM_UNAVAILABLE`, `RAG_SEARCH_UNAVAILABLE`, `VOICE_DISABLED`, `STT_UNAVAILABLE` |
 
 ## Sprint 1 — endpoints implémentés
 
@@ -105,8 +105,10 @@ Voir `docs/synchro-catalogue.md`.
 ### Conversation (SA-35, SA-24, SA-27)
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
-| POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?}` → `{"conversation_id","reply","language","sources"?,"login_required"?,"pending_action"?}` (`fr`, `ar`, `tn`, `arabizi`) ; `sources` = `[{"ref","document_id","titre","version","page","section","url"?}]` (`url` = page ou PDF du site officiel, absent pour un PDF déposé), présent seulement si la réponse cite un document officiel `[n]` ; `login_required` (`preinscription`, `rendez_vous`, `entretien`, `suivi`), présent seulement pour un visiteur sans compte qui veut commencer cette démarche ; `pending_action` = `{"name","expires_at"}`, présent seulement quand la réponse est la question de confirmation d'une action de l'agent (l'interface affiche Confirmer / Annuler, qui envoient « Confirmer » / « Annuler » : le backend décide comme pour un « oui » / « non » tapé) · 503 `LLM_UNAVAILABLE` |
+| POST | `/chat/messages` | 👤 | `{"message" (1–4000), "conversation_id"?, "input_mode"? ("text" par défaut, "audio" pour un texte dicté)}` → `{"conversation_id","reply","language","sources"?,"login_required"?,"pending_action"?}` (`fr`, `ar`, `tn`, `arabizi`) ; `sources` = `[{"ref","document_id","titre","version","page","section","url"?}]` (`url` = page ou PDF du site officiel, absent pour un PDF déposé), présent seulement si la réponse cite un document officiel `[n]` ; `login_required` (`preinscription`, `rendez_vous`, `entretien`, `suivi`), présent seulement pour un visiteur sans compte qui veut commencer cette démarche ; `pending_action` = `{"name","expires_at"}`, présent seulement quand la réponse est la question de confirmation d'une action de l'agent (l'interface affiche Confirmer / Annuler, qui envoient « Confirmer » / « Annuler » : le backend décide comme pour un « oui » / « non » tapé) · 503 `LLM_UNAVAILABLE` |
 | POST | `/chat/ask` | 🔒 `candidate` | `{"question" (1–4000), "conversation_id"?, "candidate_id"?}` → `{"conversation_id","answer","sources","has_reliable_answer"}` ; sources issues de documents officiels validés ; question et réponse enregistrées dans la conversation ; `has_reliable_answer` faux si aucun passage n'est cité · 403 si `candidate_id` ≠ compte connecté · 503 `RAG_SEARCH_UNAVAILABLE` ou `LLM_UNAVAILABLE` |
+| GET | `/chat/audio` | 🌐 | `{"enabled", "max_seconds"}` : l'interface n'affiche le micro que si `enabled` |
+| POST | `/chat/audio/transcribe` | 👤 | fichier `file` (webm, ogg, wav, mp3, m4a ; 60 s et 5 Mo au plus) → `{"text", "language"}`. **Le texte n'est pas envoyé au chat** : le candidat le relit, puis l'envoie par `/chat/messages`. Ni le son ni le texte ne sont gardés. Même limite par minute que le chat · 413 `AUDIO_TOO_LONG` · 415 `AUDIO_FORMAT` · 422 `NO_SPEECH` · 503 `VOICE_DISABLED`, `STT_UNAVAILABLE` |
 | GET | `/chat/conversations` | 👤 | conversations visibles (voir règles ci-dessous), plus récentes d'abord |
 | GET | `/chat/conversations/{id}/messages` | 👤 | historique ordonné · 404 si la conversation n'est pas visible |
 
@@ -260,7 +262,7 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 
 | Route | Epic prévue |
 |---|---|
-| `POST /chat/audio` | Voix (Whisper STT / TTS) |
+| `POST /chat/audio` | Réponse lue à voix haute (TTS) |
 | `GET/PUT /candidates/me/profile` | Profil candidat |
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |

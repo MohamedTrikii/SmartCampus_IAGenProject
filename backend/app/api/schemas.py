@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -106,6 +107,7 @@ class ProgramSummary(ORM):
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: uuid.UUID | None = None
+    input_mode: Literal["text", "audio"] = "text"  # audio = texte transcrit, relu par le candidat
 
 
 class ChatSourceOut(BaseModel):

@@ -375,7 +375,8 @@ def send_message(
             expires_at=datetime.fromisoformat(pending["created_at"]) + timedelta(minutes=PENDING_MINUTES),
         )
 
-    db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language))
+    db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language,
+                   input_mode=payload.input_mode))
     db.flush()  # garantit l'ordre user < assistant
     db.add(
         Message(
