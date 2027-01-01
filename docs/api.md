@@ -79,7 +79,7 @@ Navigation du navigateur (pas d'appel fetch, sauf la liste). Détails : [`connex
 ### Catalogue (SA-19)
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
-| GET | `/institutions` | 🌐 | IIT, ISB, ISA, 2I2S, NAU |
+| GET | `/institutions` | 🌐 | IIT, ISB, ISA, 2I2S, NAU ; `id` sert au dépôt d'un document |
 | GET | `/programs?institution=IIT&level=licence` | 🌐 | formations actives, filtres facultatifs (`level` : licence, prepa, ingenieur, master, autre) |
 | GET | `/programs/{code}` | 🌐 | détail : conditions d'accès, frais (`is_official`), débouchés, `source_url`, `data_source`, `last_synced_at` · 404 |
 | POST | `/programs` | 🔒 `admin`, `academic_iit`*, `academic_isb`* | création (saisie **manuelle**, verrouillée : `data_source=manual`) · 409 si code déjà utilisé |
@@ -159,7 +159,7 @@ propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
 | POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
 | GET | `/applications` | 🔒 `candidate` | dossiers du candidat, plus récents d'abord |
 | GET | `/applications/{ref}` | 🔒 propriétaire | dossier · 404 `APPLICATION_NOT_FOUND` |
-| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version"}` → dossier `soumise` · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version", "academic"?}` → dossier `soumise` ; `academic` (`{"current_level"?,"bac_section"?,"bac_year"?,"bac_average"?}`, déclaratif) complète le profil du candidat, seulement avec le consentement · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
 
 La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
 
@@ -184,8 +184,9 @@ SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter u
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/rag/documents` | 🔒 `admin` | multipart `file` (PDF, 10 Mio max), `title`, `doc_type` (brochure, reglement, faq, procedure), `institution_id`? → `201 {"id"}` · 400 `INVALID_DOCUMENT` · 413 `DOCUMENT_TOO_LARGE` |
-| GET | `/rag/documents?limit=20&offset=0&is_validated=false` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated"}]`, plus récents d'abord ; `is_validated` facultatif (`false` = en attente de publication) |
+| GET | `/rag/documents?limit=20&offset=0&is_validated=false` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated","http_status","created_at","last_fetched_at","last_changed_at","has_file","indexing"}]`, plus récents d'abord ; `indexing` `{state, chunks, searchable, indexed_at}`, `state` : `a_jour`, `jamais_indexe`, `modifie_depuis_indexation`, `autre_modele`, `source_inaccessible` ; `is_validated` facultatif (`false` = en attente de publication) |
 | GET | `/rag/documents/{id}` | 🔒 `admin` | fiche · 404 `DOCUMENT_NOT_FOUND` |
+| GET | `/rag/documents/{id}/file` | 🔒 `admin` | le PDF gardé sur le serveur (`has_file`), pour le vérifier avant de publier · 404 `DOCUMENT_NOT_FOUND` |
 | POST | `/rag/documents/{id}/publish` | 🔒 `admin` | publie le document : ses passages deviennent consultables par le chat (RAG) → fiche avec `is_validated: true` · 404 `DOCUMENT_NOT_FOUND` |
 | POST | `/rag/documents/{id}/unpublish` | 🔒 `admin` | retire le document : le chat ne le consulte plus → fiche avec `is_validated: false` · 404 |
 | GET | `/rag/status` | 🔒 `admin` | état de la base vectorielle (SA-94), lecture seule : `corpus`, `embedding_model` ; `chunks` `{total, searchable, other_model, orphan}` (`searchable` = consultables par le chat, mêmes règles que la recherche ; `other_model` = autre modèle d'embedding, à réindexer ; `orphan` = sans document) ; `documents` `{total, published, indexed, unreachable}` ; `last_indexed_at`, `last_document_change_at` ; `to_index` `{total, items: [{id, title, reason}]}` : documents publiés `jamais_indexe` ou `modifie_depuis_indexation` (50 au plus) |

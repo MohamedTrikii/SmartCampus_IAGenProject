@@ -1,0 +1,6 @@
+/* Formulaire de préinscription (SA-89) : styles propres à l'écran. */
+.steps { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 16px 0; padding: 0; color: var(--muted); }
+.steps [aria-current="step"] { color: var(--primary); font-weight: 600; }
+.consent { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; line-height: 1.45; }
+.consent input { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.dossier { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
