@@ -26,7 +26,7 @@ export const PAGES: readonly PageInfo[] = [
   { href: "/formations", label: "Formations", audience: "public", area: "candidat", ticket: "SA-86", owner: "Yassine Koubaa", ready: true, inMenu: true },
   { href: "/orientation", label: "Orientation", audience: "public", area: "candidat", ticket: "SA-87", owner: "Mohamed TRIKI", ready: true, inMenu: true },
   { href: "/preinscription", label: "Préinscription", audience: ROLE_GROUPS.candidate, area: "candidat", ticket: "SA-89", owner: "Yassine Koubaa", ready: true, inMenu: true },
-  { href: "/rendez-vous", label: "Rendez-vous", audience: ROLE_GROUPS.candidate, area: "candidat", ticket: "SA-90", owner: "Yassine Koubaa", ready: false, inMenu: true },
+  { href: "/rendez-vous", label: "Rendez-vous", audience: ROLE_GROUPS.candidate, area: "candidat", ticket: "SA-90", owner: "Yassine Koubaa", ready: true, inMenu: true },
   { href: "/mon-espace", label: "Mon espace", audience: "signed-in", area: "candidat", ready: true, inMenu: false },
   { href: "/qcm", label: "QCM", audience: ROLE_GROUPS.candidate, area: "candidat", ready: true, inMenu: true },
   { href: "/gestion", label: "Gestion", audience: ROLE_GROUPS.staff, area: "gestion", ready: true, inMenu: true },
