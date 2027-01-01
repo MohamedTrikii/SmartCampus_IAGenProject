@@ -19,6 +19,7 @@ test("visiteur → chat → compte → préinscription → QCM → rendez-vous �
   let candidatePage = page;
   const interviewer = await createAccount(request, "entretien.parcours@exemple.tn", "Responsable Fictif", "interviewer");
   await createSlot(request, interviewer, 3, "Salle fictive 1");
+  await createSlot(request, interviewer, 4, "Salle fictive 2");
   await addChoiceQuestion(request, PROGRAM);
   let reference = "";
 
@@ -142,6 +143,25 @@ test("visiteur → chat → compte → préinscription → QCM → rendez-vous �
     await expect(candidatePage.getByText("Rendez-vous demandé")).toBeVisible();
     await expect(candidatePage.getByText("Aucun rendez-vous à venir.")).toHaveCount(0);
     await capture(candidatePage, "5-rendez-vous");
+  });
+
+  await test.step("il change la date, annule, puis réserve à nouveau", async () => {
+    await candidatePage.getByRole("button", { name: "Changer la date" }).click();
+    await expect(candidatePage.getByRole("heading", { name: "Choisir la nouvelle date" })).toBeVisible();
+    await candidatePage.getByRole("button", { name: "Salle fictive 2" }).click();
+    await candidatePage.getByRole("button", { name: "Confirmer la nouvelle date" }).click();
+    await expect(candidatePage.getByRole("status")).toContainText("Rendez-vous déplacé");
+    await expect(candidatePage.getByText("Salle fictive 2")).toBeVisible();
+
+    await candidatePage.getByRole("button", { name: "Annuler le rendez-vous" }).click();
+    await candidatePage.getByLabel("Raison (facultatif)").fill("Examen le même jour");
+    await candidatePage.getByRole("button", { name: "Oui, annuler" }).click();
+    await expect(candidatePage.getByRole("status")).toContainText("Rendez-vous annulé");
+    await expect(candidatePage.getByText("Aucun rendez-vous à venir.")).toBeVisible();
+
+    await candidatePage.getByRole("button", { name: "Salle fictive 1" }).click();
+    await candidatePage.getByRole("button", { name: "Confirmer le rendez-vous" }).click();
+    await expect(candidatePage.getByRole("status")).toContainText("Rendez-vous demandé");
   });
 
   await test.step("la décision est prise par une personne, puis visible par le candidat", async () => {

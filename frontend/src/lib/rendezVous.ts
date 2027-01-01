@@ -2,7 +2,7 @@
 import { api } from "./api";
 
 export type Slot = { id: number; starts_at: string; ends_at: string; location: string | null };
-export type Appointment = Omit<Slot, "id"> & { id: string; application_id: string; slot_id: number; status: string };
+export type Appointment = Omit<Slot, "id"> & { id: string; application_id: string; slot_id: number; status: string; reschedules_left?: number };
 export type Dossier = { id: string; reference: string; program_code: string | null; status: string };
 
 /** Nombre maximal de créneaux renvoyés par l'API (SLOTS_MAX_LIMIT). */
@@ -67,3 +67,10 @@ export const fetchAppointments = () => api.get<Appointment[]>("/appointments");
 export const fetchDossiers = () => api.get<Dossier[]>("/applications");
 export const bookSlot = (applicationId: string, slotId: number) =>
   api.post<Appointment>("/appointments", { application_id: applicationId, slot_id: slotId });
+export const moveAppointment = (id: string, slotId: number) => api.patch<Appointment>(`/appointments/${id}`, { slot_id: slotId });
+export const cancelAppointment = (id: string, reason: string) =>
+  api.post<Appointment>(`/appointments/${id}/cancel`, { reason: reason.trim() || null });
+
+/** Avant le début du rendez-vous ; le backend vérifie à nouveau. */
+export const canCancel = (a: Appointment, now = new Date()) => ACTIVE.has(a.status) && parseDate(a.starts_at) > now;
+export const canMove = (a: Appointment, now = new Date()) => canCancel(a, now) && (a.reschedules_left ?? 0) > 0;

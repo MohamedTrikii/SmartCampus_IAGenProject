@@ -87,6 +87,22 @@ def appointment_reminder(*, reference: str, name: str, appointment: str) -> tupl
             _letter(name, f"Votre rendez-vous d'entretien a lieu{appointment}.", "rendez-vous"))
 
 
+def appointment_moved(*, reference: str, name: str, appointment: str) -> tuple[str, str]:
+    return (f"Dossier {reference} : rendez-vous déplacé",
+            _letter(name, f"Votre rendez-vous d'entretien est déplacé. Nouvelle date :{appointment}.", "rendez-vous"))
+
+
+def interviewer_notice(*, reference: str, name: str, candidate: str, before: str, after: str | None,
+                       reason: str | None = None) -> tuple[str, str]:
+    """Le responsable d'entretien apprend qu'un candidat a annulé (after=None) ou déplacé son rendez-vous."""
+    title = "rendez-vous déplacé" if after else "rendez-vous annulé"
+    text = (f"{candidate} a déplacé son rendez-vous prévu{before}. Nouvelle date :{after}." if after
+            else f"{candidate} a annulé son rendez-vous prévu{before}. Le créneau est de nouveau libre.")
+    if reason:
+        text += f"\n\nRaison donnée : {reason}"
+    return f"Dossier {reference} : {title}", _letter(name, text, "gestion/dossiers")
+
+
 def escalation_message(status: A, *, reference: str, name: str, candidate: str) -> tuple[str, str]:
     todo, _ = WAITING_FOR_CANDIDATE[status]
     return (f"Dossier {reference} : candidat à contacter",

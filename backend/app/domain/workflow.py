@@ -81,9 +81,10 @@ EQUIVALENCE_REPORT_TRANSITIONS: dict[ER, dict[ER, set[str]]] = {
 
 # ---------------------------------------------------------------- rendez-vous
 APPOINTMENT_TRANSITIONS: dict[R, dict[R, set[str]]] = {
-    R.en_attente: {R.confirme: {RESP_ENTRETIEN}, R.reporte: {RESP_ENTRETIEN}, R.annule: {CANDIDAT, RESP_ENTRETIEN}},
+    R.en_attente: {R.confirme: {RESP_ENTRETIEN}, R.reporte: {CANDIDAT, RESP_ENTRETIEN}, R.annule: {CANDIDAT, RESP_ENTRETIEN}},
     R.confirme: {R.reporte: {CANDIDAT, RESP_ENTRETIEN}, R.annule: {CANDIDAT, RESP_ENTRETIEN}, R.termine: {RESP_ENTRETIEN}},
-    R.reporte: {R.confirme: {RESP_ENTRETIEN}, R.annule: {CANDIDAT, RESP_ENTRETIEN}},
+    # reporté une deuxième fois sans attendre la confirmation : MAX_RESCHEDULES reste la limite
+    R.reporte: {R.confirme: {RESP_ENTRETIEN}, R.reporte: {CANDIDAT, RESP_ENTRETIEN}, R.annule: {CANDIDAT, RESP_ENTRETIEN}},
     R.annule: {},
     R.termine: {},
 }

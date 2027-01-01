@@ -3,20 +3,24 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field
 
 from app.api.deps import CurrentUser, DbDep, require_roles
 from app.core.errors import ApiError
 from app.db.models import User, UserRole
 from app.db.models_workflow import AppointmentStatus
+from app.domain.workflow import MAX_RESCHEDULES
 from app.services.appointments import (
     INTERVIEWER_ROLES,
     SLOTS_MAX_LIMIT,
+    AppointmentRejected,
     SlotRejected,
     book_appointment,
+    cancel_appointment,
     create_slot,
     list_available_slots,
     list_candidate_appointments,
+    reschedule_appointment,
 )
 
 router = APIRouter(prefix="/appointments", tags=["rendez-vous"])
@@ -41,6 +45,21 @@ class AppointmentOut(BaseModel):
     ends_at: datetime
     location: str | None
     status: AppointmentStatus
+    reschedule_count: int = Field(default=0, exclude=True)
+
+    @computed_field
+    @property
+    def reschedules_left(self) -> int:
+        """Nombre de fois où le candidat peut encore changer la date."""
+        return max(0, MAX_RESCHEDULES - self.reschedule_count)
+
+
+class AppointmentMove(BaseModel):
+    slot_id: int = Field(gt=0)
+
+
+class AppointmentCancel(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class AvailabilitySlotOut(BaseModel):
@@ -137,3 +156,27 @@ def create_appointment(
     result = AppointmentOut.model_validate(appointment)
     db.commit()
     return result
+
+
+def _changed(db, change) -> AppointmentOut:
+    try:
+        appointment = change()
+    except AppointmentRejected as exc:
+        db.rollback()
+        raise ApiError(exc.status_code, str(exc), exc.code) from exc
+    result = AppointmentOut.model_validate(appointment)
+    db.commit()
+    return result
+
+
+@router.patch("/{appointment_id}", response_model=AppointmentOut, summary="Changer la date (2 fois au maximum)")
+def move_appointment(appointment_id: UUID, payload: AppointmentMove, db: DbDep, candidate: CandidateDep) -> AppointmentOut:
+    return _changed(db, lambda: reschedule_appointment(
+        db, candidate_id=candidate.id, appointment_id=appointment_id, slot_id=payload.slot_id))
+
+
+@router.post("/{appointment_id}/cancel", response_model=AppointmentOut, summary="Annuler le rendez-vous")
+def cancel_my_appointment(appointment_id: UUID, payload: AppointmentCancel, db: DbDep,
+                          candidate: CandidateDep) -> AppointmentOut:
+    return _changed(db, lambda: cancel_appointment(
+        db, candidate_id=candidate.id, appointment_id=appointment_id, reason=payload.reason))

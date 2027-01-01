@@ -65,7 +65,7 @@ et 5. Deux points à ne pas oublier :
 | 3 | Élevée | Le RAG écarte mal les questions hors sujet : sur le jeu de test, aucune n'est rejetée au seuil actuel (0,65), car leurs scores ressemblent à ceux des bonnes réponses | depuis #180, un chiffre absent des sources est retiré de la réponse ; une affirmation fausse sans chiffre peut encore passer |
 | 4 | Élevée | Aucune condition d'accès en base : l'orientation ne peut pas se prononcer (elle le dit depuis #174) | saisie par un responsable académique dans *Gestion → Règles* (#177) ; jamais inventées par l'équipe |
 | 5 | Moyenne | Emails et relances codés (#183) mais jamais essayés avec un vrai fournisseur SMTP | choisir un fournisseur et remplir `SMTP_*` |
-| 6 | Moyenne | Report et annulation d'un rendez-vous non faits | Sprint 4 |
+| 6 | Moyenne | Le responsable ne peut pas encore confirmer ni déplacer un rendez-vous (le candidat peut le déplacer ou l'annuler) | Sprint 4 |
 | 7 | Moyenne | Pas d'écran pour les questions du QCM, les créneaux, les rôles, ni pour la demande d'équivalence côté candidat | Swagger en attendant (voir le guide) |
 | 8 | Moyenne | `npm audit` signale une faille critique dans Next.js 14 | montée de version à tester à part |
 | 9 | Faible | ISB : le site bloquait la lecture automatique en novembre ; il répond depuis le 01/01/2027 (13 formations lues, #178) mais peut se fermer à nouveau | demander un accord écrit à l'ISB |
