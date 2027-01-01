@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
@@ -20,6 +20,7 @@ from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.models import OfficialDocument, UserRole
 from app.scraping.fetcher import MAX_DOCUMENT_BYTES
+from app.services.document_indexing import claim_indexing, run_indexing
 from app.services.documents import save_official_document
 from app.services.rag_status import document_indexes, rag_status
 
@@ -58,6 +59,7 @@ def _out(db: DbDep, documents: Sequence[OfficialDocument]) -> list[OfficialDocum
 )
 def upload_document(
     db: DbDep,
+    background: BackgroundTasks,
     file: UploadFile = File(...),
     title: str = Form(...),
     doc_type: str = Form(...),
@@ -79,6 +81,8 @@ def upload_document(
     except ValueError as exc:
         raise ApiError(400, str(exc), "INVALID_DOCUMENT") from exc
 
+    if settings.rag_index_on_upload and claim_indexing(db, document_id):
+        background.add_task(run_indexing, document_id)
     return {"id": document_id}
 
 
@@ -126,6 +130,26 @@ def read_document_file(document_id: int, db: DbDep):
         raise ApiError(404, "Aucun fichier pour ce document.", "DOCUMENT_NOT_FOUND")
     return FileResponse(path, media_type="application/pdf", filename=f"document-{document_id}.pdf",
                         content_disposition_type="inline")
+
+
+@router.post(
+    "/{document_id}/index",
+    response_model=OfficialDocumentOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_roles(UserRole.admin))],
+    summary="Indexer ou réindexer le PDF, en arrière-plan",
+)
+def index_document(document_id: int, db: DbDep, background: BackgroundTasks):
+    document = db.get(OfficialDocument, document_id)
+    if document is None:
+        raise ApiError(404, "Document introuvable.", "DOCUMENT_NOT_FOUND")
+    if _stored_file(document) is None:
+        raise ApiError(409, "Aucun PDF à indexer pour ce document.", "DOCUMENT_WITHOUT_FILE")
+    if not claim_indexing(db, document_id):
+        raise ApiError(409, "L'indexation de ce document est déjà en cours.", "INDEXING_IN_PROGRESS")
+    background.add_task(run_indexing, document_id)
+    db.refresh(document)
+    return _out(db, [document])[0]
 
 
 def _set_published(db: DbDep, document_id: int, published: bool, user_id) -> OfficialDocumentOut:

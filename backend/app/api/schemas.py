@@ -178,10 +178,12 @@ class MessageOut(ORM):
 
 
 class DocumentIndexingOut(ORM):
-    state: str  # a_jour | jamais_indexe | modifie_depuis_indexation | autre_modele | source_inaccessible
+    # a_jour | en_cours | erreur | jamais_indexe | modifie_depuis_indexation | autre_modele | source_inaccessible
+    state: str
     chunks: int
     searchable: int  # consultables par le chat
     indexed_at: datetime | None
+    error: str | None  # message de la dernière indexation si elle a échoué
 
 
 class OfficialDocumentOut(ORM):

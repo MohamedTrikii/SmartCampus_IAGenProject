@@ -276,6 +276,9 @@ class OfficialDocument(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # indexation en arrière-plan (SA-94) : début si elle est en cours, message si la dernière a échoué
+    indexing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    index_error: Mapped[str | None] = mapped_column(String(300))
 
 
 class RagChunk(Base):

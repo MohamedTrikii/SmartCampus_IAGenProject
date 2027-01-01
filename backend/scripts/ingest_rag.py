@@ -12,11 +12,11 @@ import math
 from pathlib import Path
 from typing import Any, Sequence
 
-from sqlalchemy import delete, inspect, text
+from sqlalchemy import String, cast, delete, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.db.models import RagChunk
+from app.db.models import OfficialDocument, RagChunk
 from app.db.session import SessionLocal
 
 
@@ -97,6 +97,21 @@ def build_database_rows(
     return rows
 
 
+def not_indexed_by_app():
+    """Passages venant du fichier JSONL. Ceux d'un PDF indexé par l'application portent l'id de sa fiche."""
+    return RagChunk.document_id.notin_(select(cast(OfficialDocument.id, String)))
+
+
+def replace_corpus(session: Session, rows: Sequence[dict[str, Any]], corpus: str) -> None:
+    """Remplace les passages du fichier JSONL, sans toucher aux PDF indexés depuis l'application (SA-94)."""
+    session.execute(
+        delete(RagChunk).where(RagChunk.corpus == corpus, not_indexed_by_app()),
+        execution_options={"synchronize_session": False},
+    )
+    session.add_all(RagChunk(**row) for row in rows)
+    session.flush()
+
+
 def _check_database(session: Session) -> None:
     bind = session.get_bind()
     if bind.dialect.name != "postgresql":
@@ -163,9 +178,7 @@ def ingest(
         rows = build_database_rows(chunks, encoded.tolist(), model_name, corpus)
 
         with session.begin():
-            session.execute(delete(RagChunk).where(RagChunk.corpus == corpus))
-            session.add_all(RagChunk(**row) for row in rows)
-            session.flush()
+            replace_corpus(session, rows, corpus)
 
     return {
         "corpus": corpus,

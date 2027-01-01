@@ -150,6 +150,8 @@ def change_status(
             if entity.program_id is None:
                 raise TransitionError("Une formation doit être choisie avant la soumission")
             entity.submitted_at = now
+        if new_status == A.refusee and not (comment and comment.strip()):
+            raise TransitionError("Un commentaire est obligatoire pour refuser un dossier de préinscription")
         if actor == CANDIDAT:
             entity.last_candidate_activity_at = now
             entity.reminder_count = 0
