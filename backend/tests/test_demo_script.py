@@ -1,4 +1,6 @@
 """SA-100 : script de préparation de la démo (scripts/demo.py). Aucun modèle d'embeddings ni accès réseau."""
+from datetime import date, datetime, timedelta, timezone
+
 from sqlalchemy import func, select
 
 from app.core.config import settings
@@ -135,3 +137,59 @@ def test_real_corpus_file_maps_every_chunk_to_one_document():
     assert sum(d.chunks for d in docs) == len(chunks)
     assert len({d.url for d in docs}) == len(docs)
     assert all(len(d.url) <= 500 and d.title for d in docs)  # tient dans official_documents
+
+
+# --- créneaux d'entretien de démonstration ---
+
+FRIDAY_EVENING = datetime(2027, 1, 8, 18, 0, tzinfo=timezone.utc)
+
+
+def test_next_working_days_skip_the_weekend():
+    from scripts.demo import next_working_days
+
+    # vendredi 8 janvier 2027 → lundi, mardi, mercredi
+    assert next_working_days(date(2027, 1, 8), 3) == [date(2027, 1, 11), date(2027, 1, 12), date(2027, 1, 13)]
+
+
+def test_demo_slots_are_created_once_marked_as_demo(db):
+    from app.db.models_workflow import AvailabilitySlot
+    from scripts.demo import DEMO_SLOT_LOCATION, TUNIS, ensure_demo_slots
+
+    assert ensure_demo_slots(db, now=FRIDAY_EVENING) == 9
+    assert ensure_demo_slots(db, now=FRIDAY_EVENING) == 0  # relançable
+
+    slots = db.scalars(select(AvailabilitySlot).order_by(AvailabilitySlot.starts_at)).all()
+    admin_id = db.scalar(select(User.id).where(User.email == settings.admin_email.lower()))
+    assert {s.interviewer_id for s in slots} == {admin_id}
+    assert {s.location for s in slots} == {DEMO_SLOT_LOCATION} and "Démo" in DEMO_SLOT_LOCATION
+    starts = [s.starts_at.replace(tzinfo=s.starts_at.tzinfo or timezone.utc).astimezone(TUNIS)
+              for s in slots]
+    assert {(s.day, s.hour) for s in starts} == {(d, h) for d in (11, 12, 13) for h in (9, 10, 11)}
+    assert all(s.ends_at - s.starts_at == timedelta(minutes=30) for s in slots)
+    assert not any(s.is_booked for s in slots)
+
+
+def test_demo_slots_top_up_without_duplicates(db):
+    from app.db.models_workflow import AvailabilitySlot
+    from scripts.demo import ensure_demo_slots
+
+    ensure_demo_slots(db, now=FRIDAY_EVENING)
+    booked = db.scalars(select(AvailabilitySlot)).first()
+    booked.is_booked = True  # un candidat a réservé : il manque un créneau libre
+    db.flush()
+
+    assert ensure_demo_slots(db, now=FRIDAY_EVENING) == 0  # mêmes heures déjà prises : rien en double
+    assert db.scalar(select(func.count()).select_from(AvailabilitySlot)) == 9
+
+
+def test_report_counts_free_slots_and_dry_run_creates_none(db):
+    from app.db.models_workflow import AvailabilitySlot
+
+    dry = prepare_demo(db, chunks=CHUNKS, index=False, indexer=no_index, dry_run=True)
+    assert dry.slots_created == 9
+    assert db.scalar(select(func.count()).select_from(AvailabilitySlot)) == 0
+
+    report = prepare_demo(db, chunks=CHUNKS, index=False, indexer=no_index)
+    assert (report.slots_created, report.slots_free) == (9, 9)
+    assert "Créneaux libres à venir : 9 (+9 créés pour la démo)" in format_report(report)
+    assert not any("Aucun créneau" in w for w in report.warnings)
