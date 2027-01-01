@@ -72,6 +72,8 @@ smartcampus-ai/
 └── .github/               # CI GitHub Actions, modèle de Pull Request
 ```
 
+> 📘 **Installer et utiliser la version pilote** (candidat, responsable, démo) : [docs/guide-pilote.md](docs/guide-pilote.md)
+
 ## Lancer le projet en un clic (Windows)
 
 Double-cliquer sur **`demarrer.bat`** (ou `.\demarrer.ps1` dans PowerShell). Le script démarre Docker Desktop si
