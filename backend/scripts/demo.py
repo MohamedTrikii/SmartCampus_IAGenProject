@@ -40,7 +40,7 @@ from app.db.models import OfficialDocument, Program, RagChunk, User, UserRole
 from app.db.models_rules import BusinessRule, RuleKind
 from app.db.models_workflow import AvailabilitySlot
 from app.services.appointments import SlotRejected, create_slot
-from scripts.ingest_rag import DEFAULT_INPUT, load_chunks
+from scripts.ingest_rag import DEFAULT_INPUT, load_chunks, not_indexed_by_app
 
 # Pages du corpus qui ne sont pas du contenu officiel : jamais publiées par ce script.
 NOT_PUBLISHED = ("/page-d-exemple/",)  # page d'exemple de WordPress, laissée sur le site de l'IIT
@@ -199,8 +199,10 @@ def free_slots(db: Session, now: datetime | None = None) -> int:
 
 
 def indexed_chunks(db: Session) -> int:
+    """Passages du fichier de démo : un PDF déposé dans l'application ne doit pas relancer tout le calcul."""
     return db.scalar(select(func.count()).select_from(RagChunk).where(
-        RagChunk.corpus == settings.rag_corpus, RagChunk.embedding_model == settings.rag_embedding_model)) or 0
+        RagChunk.corpus == settings.rag_corpus, RagChunk.embedding_model == settings.rag_embedding_model,
+        not_indexed_by_app())) or 0
 
 
 def default_indexer(input_path: Path) -> str:

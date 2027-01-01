@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  chatAvailability, docTypeLabel, documentsPath, fileError, formatDate, indexLabel, indexTone, IndexState, isWebUrl,
+  chatAvailability, docTypeLabel, documentsPath, fileError, formatDate, indexLabel, indexTone, IndexState, isIndexing, isWebUrl,
   MAX_PDF_BYTES, OfficialDocument, titleFromFile,
 } from "./documents";
 
@@ -8,7 +8,7 @@ const document = (is_validated: boolean, state: IndexState, searchable: number):
   id: 1, title: "Règlement", doc_type: "reglement", institution_id: null, source_url: null, is_validated,
   http_status: state === "source_inaccessible" ? 404 : null, created_at: "2027-01-01T09:00:00Z",
   last_fetched_at: null, last_changed_at: null, has_file: true,
-  indexing: { state, chunks: searchable, searchable, indexed_at: null },
+  indexing: { state, chunks: searchable, searchable, indexed_at: null, error: null },
 });
 
 describe("documents officiels (SA-93, SA-94)", () => {
@@ -18,6 +18,14 @@ describe("documents officiels (SA-93, SA-94)", () => {
     expect(chatAvailability(document(true, "modifie_depuis_indexation", 3))).toContain("ancienne indexation");
     expect(chatAvailability(document(true, "source_inaccessible", 0))).toContain("404");
     expect(chatAvailability(document(true, "a_jour", 3))).toBe("Le chat peut citer ce document.");
+  });
+
+  it("relit la liste tant qu'une indexation est en cours", () => {
+    expect(isIndexing(undefined)).toBe(false);
+    expect(isIndexing([document(true, "a_jour", 1), document(false, "erreur", 0)])).toBe(false);
+    expect(isIndexing([document(true, "a_jour", 1), document(false, "en_cours", 0)])).toBe(true);
+    expect(indexTone("erreur")).toBe("erreur");
+    expect(chatAvailability(document(true, "erreur", 2))).toContain("ancienne indexation");
   });
 
   it("refuse un fichier qui n'est pas un PDF, vide ou trop lourd", () => {

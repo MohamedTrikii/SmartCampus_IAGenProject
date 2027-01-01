@@ -2,8 +2,9 @@
 // Publier un document est une décision humaine : rien n'est publié automatiquement après un dépôt.
 import { api } from "./api";
 
-export type IndexState = "a_jour" | "jamais_indexe" | "modifie_depuis_indexation" | "autre_modele" | "source_inaccessible";
-export type Indexing = { state: IndexState; chunks: number; searchable: number; indexed_at: string | null };
+export type IndexState =
+  | "a_jour" | "en_cours" | "erreur" | "jamais_indexe" | "modifie_depuis_indexation" | "autre_modele" | "source_inaccessible";
+export type Indexing = { state: IndexState; chunks: number; searchable: number; indexed_at: string | null; error: string | null };
 export type OfficialDocument = {
   id: number;
   title: string;
@@ -50,6 +51,8 @@ export const docTypeLabel = (type: string) => DOC_TYPES[type] ?? type.replaceAll
 
 const INDEX_LABELS: Record<IndexState, string> = {
   a_jour: "Indexé",
+  en_cours: "Indexation en cours…",
+  erreur: "Erreur d'indexation",
   jamais_indexe: "En attente d'indexation",
   modifie_depuis_indexation: "Modifié, à réindexer",
   autre_modele: "Ancien modèle, à réindexer",
@@ -57,7 +60,7 @@ const INDEX_LABELS: Record<IndexState, string> = {
 };
 export const indexLabel = (state: string) => INDEX_LABELS[state as IndexState] ?? state;
 export const indexTone = (state: string) =>
-  state === "a_jour" ? "ok" : state === "source_inaccessible" ? "erreur" : "attente";
+  state === "a_jour" ? "ok" : state === "erreur" || state === "source_inaccessible" ? "erreur" : "attente";
 
 const SYNC_LABELS: Record<string, string> = { success: "Succès", partial: "Partiel", failed: "Échec" };
 export const syncLabel = (status: string) => SYNC_LABELS[status] ?? status;
@@ -108,6 +111,10 @@ export const fetchSyncRuns = () => api.get<SyncRun[]>("/admin/catalog/sync-runs?
 export const fetchInstitutions = () => api.get<Institution[]>("/institutions");
 export const setPublished = (id: number, published: boolean) =>
   api.post<OfficialDocument>(`/rag/documents/${id}/${published ? "publish" : "unpublish"}`);
+export const indexDocument = (id: number) => api.post<OfficialDocument>(`/rag/documents/${id}/index`);
+/** Une indexation en cours : la liste se relit toute seule jusqu'à la fin. */
+export const isIndexing = (documents: OfficialDocument[] | undefined) =>
+  !!documents?.some((d) => d.indexing?.state === "en_cours");
 export const fetchPdf = (id: number) => api.file(`/rag/documents/${id}/file`);
 
 export function uploadDocument(form: UploadForm & { file: File }) {
