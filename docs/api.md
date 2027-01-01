@@ -41,7 +41,7 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 | 401 | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | 403 | `FORBIDDEN`, `OUT_OF_SCOPE` |
 | 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `PROGRAM_NOT_FOUND`, `CONVERSATION_NOT_FOUND`, `RULE_NOT_FOUND`, `PROVIDER_NOT_CONFIGURED`, `EQUIVALENCE_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `COURSE_NOT_FOUND`, `REPORT_NOT_FOUND`, `INTERVIEW_SESSION_NOT_FOUND`, `APPLICATION_NOT_FOUND` |
-| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE` |
+| 409 | `EMAIL_ALREADY_USED`, `PROGRAM_CODE_ALREADY_USED`, `INVALID_TRANSITION`, `EQUIVALENCE_NOT_EDITABLE`, `INTERVIEW_NOT_ACTIVE`, `APPLICATION_PROGRAM_MISMATCH` |
 | 413/415 | `DOCUMENT_TOO_LARGE`, `UNSUPPORTED_DOCUMENT` |
 | 422 | `VALIDATION_ERROR`, `INVALID_RULE`, `PDF_ENCRYPTED`, `INVALID_DOCUMENT`, `INVALID_SOURCE_DOCUMENT`, `INVALID_COURSE_GRADE`, `TARGET_PROGRAM_REQUIRED`, `EQUIVALENCE_COURSES_REQUIRED`, `PROGRAM_CURRICULUM_MISSING` |
 | 503 | `LLM_UNAVAILABLE`, `RAG_SEARCH_UNAVAILABLE` |
@@ -149,19 +149,23 @@ L'extraction locale ne fait pas d'OCR : un PDF numérisé sans couche texte est 
 matières doivent être saisies manuellement. La soumission exige au moins un relevé de notes et une matière.
 Les pièces sont stockées dans `UPLOAD_DIR` (défaut `uploads/`, volume Docker `./uploads`).
 
-### Préinscription (SA-74)
+### Préinscription (SA-74, SA-97)
 Un candidat connecté crée un brouillon, choisit une formation et donne son consentement au moment de la
 soumission. Le changement de statut passe par `workflow.py` (`brouillon` → `soumise`, historisé). Seul le
-propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
+propriétaire voit et soumet son dossier : un autre candidat reçoit 404. Le personnel habilité consulte les
+dossiers non brouillons (dans son périmètre d'établissement pour `academic_iit` / `academic_isb`) et
+prend les décisions via `/status`.
 
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
-| GET | `/applications` | 🔒 `candidate` | dossiers du candidat, plus récents d'abord |
-| GET | `/applications/{ref}` | 🔒 propriétaire | dossier · 404 `APPLICATION_NOT_FOUND` |
-| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version"}` → dossier `soumise` · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+| GET | `/applications?status=&program_code=&limit=50&offset=0` | 🔒 `candidate` / personnel (`admin`, `direction`, `academic_iit`, `academic_isb`, `interviewer`) | dossiers du candidat, ou dossiers non brouillons dans le périmètre du personnel, plus récents d'abord ; filtres facultatifs `status`, `program_code` ; pagination `limit` (1–100) et `offset` |
+| GET | `/applications/{ref}` | 🔒 propriétaire / personnel | dossier · 404 `APPLICATION_NOT_FOUND` · 403 `OUT_OF_SCOPE` |
+| GET | `/applications/{ref}/history` | 🔒 propriétaire / personnel | historique chronologique des transitions du dossier (`status_history`) · 404 / 403 |
+| POST | `/applications/{ref}/status` | 🔒 `admin`, `academic_iit`, `academic_isb`, `interviewer` | `{"status","comment"?}` ; transitions validées par `workflow.py` (`candidate` et `direction` refusés en 403 `FORBIDDEN`). Le refus (`refusee`) exige un commentaire ; `entretien_planifie` exige un rendez-vous actif en base (409 `INVALID_TRANSITION`) |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version", "academic"?}` → dossier `soumise` ; `academic` (`{"current_level"?,"bac_section"?,"bac_year"?,"bac_average"?}`, déclaratif) complète le profil du candidat, seulement avec le consentement · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
 
-La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
+La décision (acceptée, refusée, inscrit) reste humaine : elle passe par `/applications/{ref}/status`, réservée au personnel.
 
 ### Rendez-vous (SA-75, SA-100)
 Un candidat dont le dossier est `prete_entretien` choisit un créneau libre. La réservation passe le dossier en
@@ -222,7 +226,7 @@ Les réponses de référence ne sont exposées qu'à ces rôles de gestion.
 ### Entretiens interactifs et rapports de compétences (SA-79, SA-80)
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
-| POST | `/interviews/sessions` | 🔒 `candidate` | démarre ou reprend une session pour une formation (`program_code`, `num_questions`?, `application_reference`?) · `201` |
+| POST | `/interviews/sessions` | 🔒 `candidate` | démarre ou reprend une session pour une formation (`program_code`, `num_questions`?, `application_reference`?) · `201` · avec `application_reference`, une session commencée sans dossier est rattachée à ce dossier, celle d'un autre dossier n'est jamais reprise ; au moins 5 questions, et 409 `APPLICATION_PROGRAM_MISMATCH` si la formation n'est pas celle du dossier |
 | GET | `/interviews/sessions` | 🔒 propriétaire / enseignants / responsables | liste les sessions d'entretien (filtrable par `status`) |
 | GET | `/interviews/sessions/{id}` | 🔒 propriétaire / enseignants / responsables | progression et question en cours (sans réponses de référence) |
 | POST | `/interviews/sessions/{id}/answers` | 🔒 propriétaire | enregistre une réponse, renvoie une relance (`follow_up`), la question suivante (`next_question`) ou le bilan final (`completed`) |
@@ -249,7 +253,6 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /chat/audio` | Voix (Whisper STT / TTS) |
 | `GET/PUT /candidates/me/profile` | Profil candidat |
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
-| `POST /applications/{ref}/status` | Traitement de la préinscription par le responsable (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `PATCH /appointments/{id}` | Rendez-vous (report, annulation) |

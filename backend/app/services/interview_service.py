@@ -1,7 +1,7 @@
 """Orchestration des sessions d'entretien interactif et des rapports de compétences (SA-79, SA-80)."""
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import Program, User
@@ -23,6 +23,19 @@ from app.domain.workflow import AGENT_IA, CANDIDAT, change_status
 from app.llm.client import LLMClient
 
 
+# Un QCM rattaché à un dossier fait avancer ce dossier : le candidat ne peut pas le raccourcir en dessous.
+MIN_DOSSIER_QUESTIONS = DEFAULT_NUM_QUESTIONS
+
+
+class ProgramMismatch(ValueError):
+    """Le QCM demandé ne porte pas sur la formation du dossier."""
+
+
+def _counts_for(session: InterviewSession, application: Application) -> bool:
+    """Ce QCM peut-il faire avancer ce dossier ? Même formation et assez de questions."""
+    return session.program_id == application.program_id and len(session.questions) >= MIN_DOSSIER_QUESTIONS
+
+
 def start_or_resume_session(
     db: Session,
     candidate: User,
@@ -33,17 +46,30 @@ def start_or_resume_session(
     num_questions: int = DEFAULT_NUM_QUESTIONS,
     llm: LLMClient | None = None,
 ) -> tuple[InterviewSession, bool]:
-    """Reprend une session en cours pour ce candidat et cette formation, ou en crée une nouvelle."""
-    existing = db.scalar(
-        select(InterviewSession)
-        .where(
-            InterviewSession.candidate_id == candidate.id,
-            InterviewSession.program_id == program.id,
-            InterviewSession.status == InterviewSessionStatus.en_cours,
-        )
-        .order_by(InterviewSession.created_at.desc())
+    """Reprend une session en cours pour ce candidat et cette formation, ou en crée une nouvelle.
+
+    Avec un dossier : ProgramMismatch si la formation n'est pas celle du dossier, et au moins MIN_DOSSIER_QUESTIONS.
+    """
+    if application is not None:
+        if application.program_id != program.id:
+            raise ProgramMismatch("Le QCM doit porter sur la formation choisie dans votre dossier.")
+        num_questions = max(num_questions, MIN_DOSSIER_QUESTIONS)
+    query = select(InterviewSession).where(
+        InterviewSession.candidate_id == candidate.id,
+        InterviewSession.program_id == program.id,
+        InterviewSession.status == InterviewSessionStatus.en_cours,
     )
+    if application is not None:
+        # jamais la session d'un autre dossier ; celle de ce dossier passe avant une session sans dossier
+        query = query.where(
+            or_(InterviewSession.application_id == application.id, InterviewSession.application_id.is_(None))
+        ).order_by(InterviewSession.application_id.is_(None))
+    candidates = db.scalars(query.order_by(InterviewSession.created_at.desc()))
+    existing = next((s for s in candidates if application is None or _counts_for(s, application)), None)
     if existing is not None:
+        if application is not None and existing.application_id is None:
+            # commencée dans le chat sans dossier : sans ce lien, le dossier resterait en attente de QCM à la fin
+            existing.application_id = application.id
         if conversation_id is not None and existing.conversation_id is None:
             existing.conversation_id = conversation_id
         return existing, False
@@ -112,7 +138,8 @@ def submit_answer_and_maybe_evaluate(
 
     if session.application_id is not None:
         application = db.get(Application, session.application_id)
-        if application is not None:
+        # revérifié à la fin : la formation du brouillon a pu changer depuis le début du QCM
+        if application is not None and _counts_for(session, application):
             if application.status == ApplicationStatus.en_attente_qcm:
                 change_status(
                     db,

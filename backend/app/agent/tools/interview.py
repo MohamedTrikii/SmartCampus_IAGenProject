@@ -15,7 +15,7 @@ from app.db.models import Program
 from app.db.models_workflow import Application, InterviewSession, InterviewSessionStatus
 from app.domain.interview_engine import DEFAULT_NUM_QUESTIONS, MAX_NUM_QUESTIONS, public_question_view
 from app.llm.client import get_llm
-from app.services.interview_service import start_or_resume_session, submit_answer_and_maybe_evaluate
+from app.services.interview_service import ProgramMismatch, start_or_resume_session, submit_answer_and_maybe_evaluate
 
 INTERVIEW_SESSION_KEY = "interview_session_id"
 
@@ -111,15 +111,18 @@ def start_interview(context: ToolContext, params: StartInterviewParams) -> dict:
             return {"erreur": f"Dossier {params.application_reference} introuvable pour ce compte."}
 
     llm = context.llm or get_llm()
-    session, created = start_or_resume_session(
-        context.db,
-        context.user,
-        program,
-        application=application,
-        conversation_id=context.conversation.id if context.conversation else None,
-        num_questions=params.num_questions,
-        llm=llm,
-    )
+    try:
+        session, created = start_or_resume_session(
+            context.db,
+            context.user,
+            program,
+            application=application,
+            conversation_id=context.conversation.id if context.conversation else None,
+            num_questions=params.num_questions,
+            llm=llm,
+        )
+    except ProgramMismatch as exc:
+        return {"erreur": str(exc)}
     _remember_session(context, session.id)
     current_q = session.questions[session.current_index]
     return {
