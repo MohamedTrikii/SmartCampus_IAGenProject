@@ -92,9 +92,15 @@ def same_site(url: str, site: SiteSource) -> bool:
     return urlparse(url).netloc.lower().removeprefix("www.") == urlparse(site.base_url).netloc.lower().removeprefix("www.")
 
 
+# fichiers de données des sites (ex. locations.kml, flux) : ni une page à lire, ni un document à citer
+TECHNICAL_FILE = re.compile(r"\.(kml|kmz|xml|xsl|json|rss|txt|ics|csv)$", re.I)
+
+
 def allowed_url(url: str, site: SiteSource) -> bool:
     lowered = url.lower()
     if not same_site(url, site) or any(part in lowered for part in site.exclude_url_parts):
+        return False
+    if TECHNICAL_FILE.search(lowered):
         return False
     return not re.search(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?|mp4|css|js)$", lowered)
 

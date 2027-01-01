@@ -44,6 +44,9 @@ flowchart LR
 3. **Corrections manuelles prioritaires.** Une formation saisie dans `data/catalogue.json` est verrouillée
    (`data_source = manual`) : la synchronisation ne l'écrase jamais.
 4. **Prudence.** Une formation n'est désactivée que si sa page répond 404 ou 410, jamais sur une coupure réseau.
+   Exception : l'accueil du site et les pages institutionnelles (`not_program_paths` dans `sources.py`) ne sont
+   jamais des formations ; une fiche créée à tort par une ancienne version est désactivée à la synchro suivante.
+   Les fichiers techniques (`.kml`, `.xml`, `.json`…) ne sont ni lus ni cités.
    Un site injoignable n'empêche pas la synchronisation des autres.
 5. **Respect des sites.** Le robot respecte `robots.txt`, s'identifie (`SmartCampusAI-bot`), envoie au plus une
    requête par seconde, ne télécharge ni PDF ni images, et visite au plus 150 pages par site.
@@ -99,4 +102,5 @@ python -m scripts.sync_sites --use-llm          # compléter avec le LLM (valeur
 ## Améliorer l'extracteur
 
 Procédure pour toute formation manquée ou mal lue : enregistrer la page HTML réelle dans
-`backend/tests/fixtures/sites/<site>/reel/`, ajouter un test, ajuster l'extracteur, relancer `--dry-run`.
+`backend/tests/fixtures/sites/<site>/reel/`, ajouter un test, ajuster l'extracteur, augmenter `EXTRACTOR_VERSION`
+(les pages déjà connues sont alors relues), relancer `--dry-run`.
