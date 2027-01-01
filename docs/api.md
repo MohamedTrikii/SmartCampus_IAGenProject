@@ -159,7 +159,7 @@ propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
 | POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
 | GET | `/applications` | 🔒 `candidate` | dossiers du candidat, plus récents d'abord |
 | GET | `/applications/{ref}` | 🔒 propriétaire | dossier · 404 `APPLICATION_NOT_FOUND` |
-| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version"}` → dossier `soumise` · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version", "academic"?}` → dossier `soumise` ; `academic` (`{"current_level"?,"bac_section"?,"bac_year"?,"bac_average"?}`, déclaratif) complète le profil du candidat, seulement avec le consentement · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
 
 La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
 
