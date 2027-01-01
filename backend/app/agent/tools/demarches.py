@@ -21,14 +21,14 @@ class PreRegistrationParams(BaseModel):
     params=PreRegistrationParams,
     roles=frozenset({UserRole.candidate.value}),
     kind=ToolKind.action,
-    confirmation="Veux-tu créer un brouillon de préinscription pour la formation {program_code} ?",
+    confirmation="Voulez-vous créer un brouillon de préinscription pour la formation {program_code} ?",
 )
 def create_pre_registration(
     context: ToolContext,
     params: PreRegistrationParams,
 ) -> dict:
     if context.user is None or context.db is None:
-        return {"erreur": "Connecte-toi avec un compte candidat pour te préinscrire."}
+        return {"erreur": "Connectez-vous avec un compte candidat pour vous préinscrire."}
 
     program_code = params.program_code.strip().upper()
     program_id = context.db.scalar(
@@ -72,7 +72,7 @@ class AppointmentBookingParams(BaseModel):
     roles=frozenset({UserRole.candidate.value}),
     kind=ToolKind.action,
     confirmation=(
-        "Confirmes-tu la réservation du créneau n°{slot_id} "
+        "Confirmez-vous la réservation du créneau n°{slot_id} "
         "pour le dossier {application_reference} ?"
     ),
 )
@@ -81,7 +81,7 @@ def book_appointment(
     params: AppointmentBookingParams,
 ) -> dict:
     if context.user is None or context.db is None:
-        return {"erreur": "Connecte-toi avec un compte candidat pour réserver."}
+        return {"erreur": "Connectez-vous avec un compte candidat pour réserver."}
 
     reference = params.application_reference.strip().upper()
     application_id = context.db.scalar(

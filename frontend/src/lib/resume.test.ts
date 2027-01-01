@@ -30,7 +30,7 @@ describe("liens de connexion", () => {
   });
 
   it("nomme la démarche, avec une formulation générale si elle est inconnue", () => {
-    expect(demarcheLabel("preinscription")).toBe("faire ta préinscription");
+    expect(demarcheLabel("preinscription")).toBe("faire votre préinscription");
     expect(demarcheLabel("rendez_vous")).toBe("prendre un rendez-vous");
     expect(demarcheLabel("nouvelle_demarche")).toBe("continuer cette démarche");
   });

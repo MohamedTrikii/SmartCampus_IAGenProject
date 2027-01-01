@@ -112,7 +112,8 @@ export default function FormationsPage() {
                     <span className={styles.tag}>{p.institution.code}</span>
                     <span className={styles.tag}>{levelLabel(p.level)}</span>
                   </span>
-                  <span className="muted">Durée : {durationLabel(p.duration_years)}</span>
+                  {/* dans la liste, une durée absente du site n'est pas répétée à chaque ligne : la fiche le dit */}
+                  {p.duration_years !== null && <span className="muted">Durée : {durationLabel(p.duration_years)}</span>}
                 </Link>
               </li>
             ))}

@@ -18,15 +18,15 @@ from app.db.models_rules import BusinessRule, RuleKind
 
 # Champs du profil que les règles peuvent utiliser, avec leur type et la question posée par défaut.
 PROFILE_FIELDS: dict[str, tuple[str, str]] = {
-    "bac_section": ("text", "Quelle est ta section du bac (Mathématiques, Sciences expérimentales, Technique, "
+    "bac_section": ("text", "Quelle est votre section du bac (Mathématiques, Sciences expérimentales, Technique, "
                             "Informatique, Économie et gestion, Lettres…) ?"),
-    "bac_average": ("number", "Quelle est ta moyenne générale au bac (ou ta moyenne attendue) ?"),
-    "math_grade": ("number", "Quelle est ta note de mathématiques au bac ?"),
-    "bac_year": ("number", "En quelle année as-tu obtenu (ou vas-tu passer) le bac ?"),
-    "current_level": ("text", "Quel est ton niveau actuel (terminale, bac obtenu, licence en cours…) ?"),
-    "interests": ("list", "Quels domaines t'intéressent (informatique, génie civil, gestion…) ?"),
-    "city": ("text", "Dans quelle ville habites-tu ?"),
-    "payment_mode": ("text", "Comptes-tu payer les frais en une seule fois (full) ou en plusieurs tranches "
+    "bac_average": ("number", "Quelle est votre moyenne générale au bac (ou votre moyenne attendue) ?"),
+    "math_grade": ("number", "Quelle est votre note de mathématiques au bac ?"),
+    "bac_year": ("number", "En quelle année avez-vous obtenu (ou allez-vous passer) le bac ?"),
+    "current_level": ("text", "Quel est votre niveau actuel (terminale, bac obtenu, licence en cours…) ?"),
+    "interests": ("list", "Quels domaines vous intéressent (informatique, génie civil, gestion…) ?"),
+    "city": ("text", "Dans quelle ville habitez-vous ?"),
+    "payment_mode": ("text", "Comptez-vous payer les frais en une seule fois (full) ou en plusieurs tranches "
                              "(installments) ?"),
 }
 

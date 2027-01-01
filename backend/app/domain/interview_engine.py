@@ -381,8 +381,8 @@ def _build_follow_up_prompt(question: dict[str, Any], answer: str, llm: LLMClien
         except LLMUnavailable:
             pass
     if criteria_names:
-        return f"Peux-tu développer ta réponse en précisant notamment : {', '.join(criteria_names[:3])} ?"
-    return "Peux-tu préciser et développer ta réponse avec un exemple concret ?"
+        return f"Pouvez-vous développer votre réponse en précisant notamment : {', '.join(criteria_names[:3])} ?"
+    return "Pouvez-vous préciser et développer votre réponse avec un exemple concret ?"
 
 
 def process_answer(
