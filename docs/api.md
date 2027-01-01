@@ -150,21 +150,29 @@ L'extraction locale ne fait pas d'OCR : un PDF numérisé sans couche texte est 
 matières doivent être saisies manuellement. La soumission exige au moins un relevé de notes et une matière.
 Les pièces sont stockées dans `UPLOAD_DIR` (défaut `uploads/`, volume Docker `./uploads`).
 
-### Préinscription (SA-74, SA-97)
-Un candidat connecté crée un brouillon, choisit une formation et donne son consentement au moment de la
-soumission. Le changement de statut passe par `workflow.py` (`brouillon` → `soumise`, historisé). Seul le
-propriétaire voit et soumet son dossier : un autre candidat reçoit 404. Le personnel habilité consulte les
-dossiers non brouillons (dans son périmètre d'établissement pour `academic_iit` / `academic_isb`) et
-prend les décisions via `/status`.
+### Préinscription (SA-74, SA-89, SA-97)
+Un candidat connecté crée un brouillon, choisit une formation, puis donne un consentement distinct à la
+sauvegarde des informations académiques avant leur persistance. Il confirme à nouveau le consentement au
+moment de la soumission. Le changement de statut passe par `workflow.py` (`brouillon` → `soumise`, historisé).
+Seul le propriétaire voit et soumet son dossier : un autre candidat reçoit 404. Le personnel habilité consulte
+les dossiers non brouillons (dans son périmètre d'établissement pour `academic_iit` / `academic_isb`) et prend
+les décisions via `/status`.
 
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
 | GET | `/applications?status=&program_code=&limit=50&offset=0` | 🔒 `candidate` / personnel (`admin`, `direction`, `academic_iit`, `academic_isb`, `interviewer`) | dossiers du candidat, ou dossiers non brouillons dans le périmètre du personnel, plus récents d'abord ; filtres facultatifs `status`, `program_code` ; pagination `limit` (1–100) et `offset` |
 | GET | `/applications/{ref}` | 🔒 propriétaire / personnel | dossier · 404 `APPLICATION_NOT_FOUND` · 403 `OUT_OF_SCOPE` |
+| PATCH | `/applications/{ref}/program` | 🔒 propriétaire, statut `brouillon` | `{"program_code"}` (formation active obligatoire) · 404 / 409 `APPLICATION_PROGRAM_LOCKED` |
+| GET | `/applications/{ref}/draft` | 🔒 propriétaire | informations académiques sauvegardées, version/date du consentement de brouillon et métadonnées des pièces |
+| PATCH | `/applications/{ref}/draft` | 🔒 propriétaire, statut `brouillon` ou `complement_demande` | `{"consent_for_draft":true,"consent_text_version","academic"?}` ; version autorisée `projet-2027-02` requise avant la sauvegarde |
+| GET | `/applications/{ref}/attachments` | 🔒 propriétaire / personnel dans son périmètre | métadonnées des pièces · 404 / 403 |
+| POST | `/applications/{ref}/attachments` | 🔒 propriétaire, brouillon consenti ou complément demandé | multipart `doc_type` (`releve_notes`, `diplome`, `identite`, `photo`) et `file` ; PDF, PNG ou JPEG, 10 Mo maximum, 10 pièces par dossier · 409 `DRAFT_CONSENT_REQUIRED` / `ATTACHMENT_LIMIT_REACHED` · 413 · 415 · 422 `INVALID_DOCUMENT` / `PDF_ENCRYPTED` |
+| GET | `/applications/{ref}/attachments/{id}` | 🔒 propriétaire / personnel dans son périmètre | téléchargement protégé · 404 / 403 |
+| DELETE | `/applications/{ref}/attachments/{id}` | 🔒 propriétaire, statut `brouillon` ou `complement_demande` | retrait d'une pièce · 204 |
 | GET | `/applications/{ref}/history` | 🔒 propriétaire / personnel | historique chronologique des transitions du dossier (`status_history`) · 404 / 403 |
 | POST | `/applications/{ref}/status` | 🔒 `admin`, `academic_iit`, `academic_isb`, `interviewer` | `{"status","comment"?}` ; transitions validées par `workflow.py` (`candidate` et `direction` refusés en 403 `FORBIDDEN`). Le refus (`refusee`) exige un commentaire ; `entretien_planifie` exige un rendez-vous actif en base (409 `INVALID_TRANSITION`) |
-| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version", "academic"?}` → dossier `soumise` ; `academic` (`{"current_level"?,"bac_section"?,"bac_year"?,"bac_average"?}`, déclaratif) complète le profil du candidat, seulement avec le consentement · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version", "academic"?}` → dossier `soumise` ; `academic` (`{"current_level"?,"bac_section"?,"bac_year"?,"bac_average"?}`, déclaratif) complète le profil du candidat ; consentement de soumission et version autorisée requis · 422 sans consentement/version valide · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
 
 La décision (acceptée, refusée, inscrit) reste humaine : elle passe par `/applications/{ref}/status`, réservée au personnel.
 
@@ -254,7 +262,6 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /chat/audio` | Voix (Whisper STT / TTS) |
 | `GET/PUT /candidates/me/profile` | Profil candidat |
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
-| `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `PATCH /appointments/{id}` | Rendez-vous (report, annulation) |
 | `POST /interviews/{id}/decision` | Entretien et décision |
