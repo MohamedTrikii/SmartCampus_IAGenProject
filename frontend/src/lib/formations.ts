@@ -1,6 +1,7 @@
 // Catalogue public des formations et des tarifs (SA-86) : lecture seule, données de l'API uniquement.
 // Une donnée absente s'affiche « non communiquée », jamais une valeur inventée.
 import { api } from "./api";
+import { FEES_NOTE } from "./orientation";
 
 export const NOT_PROVIDED = "non communiquée";
 
@@ -127,6 +128,19 @@ export function requirementLines(requirement: Requirement): string[] {
   if (requirement.required_diploma) lines.push(`Diplôme demandé : ${requirement.required_diploma}`);
   if (requirement.notes) lines.push(requirement.notes);
   return lines;
+}
+
+/** Statut d'un montant : `is_official = false` est une valeur de test, jamais présentée comme officielle. */
+export const feeStatus = (fee: Fee) => (fee.is_official ? "Officiel" : "Non officiel");
+export const UNOFFICIAL_FEES_NOTE =
+  "Un montant « Non officiel » ne vient pas des sites officiels : ne pas s'y fier sans confirmation de l'établissement.";
+
+/** Mentions sous le tableau des frais, selon les montants réellement affichés. */
+export function feesNotes(fees: Fee[]): string[] {
+  const notes: string[] = [];
+  if (fees.some((f) => f.is_official)) notes.push(FEES_NOTE);
+  if (fees.some((f) => !f.is_official)) notes.push(UNOFFICIAL_FEES_NOTE);
+  return notes;
 }
 
 /** Matières rangées par semestre, dans l'ordre du programme ; celles sans semestre à la fin. */
