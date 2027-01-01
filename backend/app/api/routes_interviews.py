@@ -20,7 +20,7 @@ from app.db.models_workflow import (
 )
 from app.domain.interview_engine import DEFAULT_NUM_QUESTIONS, MAX_NUM_QUESTIONS, public_question_view
 from app.llm.client import LLMClient, get_llm
-from app.services.interview_service import start_or_resume_session, submit_answer_and_maybe_evaluate
+from app.services.interview_service import ProgramMismatch, start_or_resume_session, submit_answer_and_maybe_evaluate
 
 router = APIRouter(prefix="/interviews", tags=["entretiens interactifs"])
 
@@ -217,14 +217,17 @@ def create_interview_session(
         if application is None:
             raise ApiError(status.HTTP_404_NOT_FOUND, "Dossier de candidature introuvable", "APPLICATION_NOT_FOUND")
 
-    session, _ = start_or_resume_session(
-        db,
-        user,
-        program,
-        application=application,
-        num_questions=payload.num_questions,
-        llm=llm,
-    )
+    try:
+        session, _ = start_or_resume_session(
+            db,
+            user,
+            program,
+            application=application,
+            num_questions=payload.num_questions,
+            llm=llm,
+        )
+    except ProgramMismatch as exc:
+        raise ApiError(status.HTTP_409_CONFLICT, str(exc), "APPLICATION_PROGRAM_MISMATCH") from exc
     db.commit()
     return _session_out(_load_session(db, session.id))
 
