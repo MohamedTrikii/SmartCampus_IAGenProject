@@ -8,8 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile,
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
@@ -30,8 +29,10 @@ from app.services.applications import create_application
 from app.services.candidate_profile import AcademicInfo, save_academic_info
 
 router = APIRouter(prefix="/applications", tags=["préinscriptions"])
-APPLICATION_CONSENT_VERSION = "projet-2027-01"
+# à changer avec CONSENT_VERSION (frontend/src/lib/preinscription.ts) à chaque modification du texte
+APPLICATION_CONSENT_VERSION = "projet-2027-02"
 MAX_APPLICATION_ATTACHMENT_BYTES = 10 * 1024 * 1024
+MAX_APPLICATION_ATTACHMENTS = 10  # limite technique par dossier (espace disque), pas une règle de l'établissement
 EDITABLE_APPLICATION_STATUSES = (ApplicationStatus.brouillon, ApplicationStatus.complement_demande)
 
 CandidateDep = Annotated[User, Depends(require_roles(UserRole.candidate))]
@@ -289,27 +290,25 @@ def _application_attachment_path(attachment: Attachment) -> Path:
         path.relative_to(root)
     except ValueError as exc:
         raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND") from exc
-    if not path.is_file():
-        raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
     return path
 
 
 def _detect_application_attachment(content: bytes) -> tuple[str, str]:
     if content.startswith(b"%PDF-"):
         try:
-            reader = PdfReader(BytesIO(content), strict=False)
-            if reader.is_encrypted:
-                raise ApiError(
-                    status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    "Le PDF est protégé par mot de passe.",
-                    "PDF_ENCRYPTED",
-                )
-        except (PdfReadError, ValueError, OSError) as exc:
+            encrypted = PdfReader(BytesIO(content), strict=False).is_encrypted
+        except Exception as exc:  # un PDF abîmé fait aussi lever AttributeError, LimitReachedError… à pypdf
             raise ApiError(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
                 "Le PDF est illisible.",
                 "INVALID_DOCUMENT",
             ) from exc
+        if encrypted:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Le PDF est protégé par mot de passe.",
+                "PDF_ENCRYPTED",
+            )
         return "application/pdf", ".pdf"
     if content.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png", ".png"
@@ -445,11 +444,20 @@ async def upload_application_attachment(
 ) -> ApplicationDraftOut:
     application = _own_application(db, reference, candidate, lock=True)
     _ensure_editable(application)
-    if application.draft_consent_given_at is None:
+    if application.draft_consent_text_version != APPLICATION_CONSENT_VERSION:
         raise ApiError(
             status.HTTP_409_CONFLICT,
             "Le consentement à la sauvegarde du brouillon est requis avant l'ajout de pièces.",
             "DRAFT_CONSENT_REQUIRED",
+        )
+    count = db.scalar(
+        select(func.count()).select_from(Attachment).where(Attachment.application_id == application.id)
+    )
+    if count >= MAX_APPLICATION_ATTACHMENTS:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            f"Le dossier contient déjà {MAX_APPLICATION_ATTACHMENTS} pièces : retirez-en une pour en ajouter une autre.",
+            "ATTACHMENT_LIMIT_REACHED",
         )
 
     content = await file.read(MAX_APPLICATION_ATTACHMENT_BYTES + 1)
@@ -500,8 +508,11 @@ def download_application_attachment(reference: str, attachment_id: int, db: DbDe
     )
     if attachment is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
+    path = _application_attachment_path(attachment)
+    if not path.is_file():
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
     return FileResponse(
-        _application_attachment_path(attachment),
+        path,
         media_type=attachment.mime_type or "application/octet-stream",
         filename=attachment.original_name,
     )
@@ -639,6 +650,7 @@ def submit_application(
     if academic is None and application.academic_data:
         academic = AcademicInfo.model_validate(application.academic_data)
     if academic is not None:
+        application.academic_data = academic.model_dump(mode="json", exclude_none=True)
         save_academic_info(db, user_id=candidate.id, info=academic)
 
     result = _out(db, application)

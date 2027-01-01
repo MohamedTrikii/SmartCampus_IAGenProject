@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import RoleGuard from "@/components/RoleGuard";
+import { attachmentTypeLabel } from "@/lib/preinscription";
 import {
   allowedApplicationTargets,
   allowedEquivalenceTargets,
@@ -526,7 +527,7 @@ export default function GestionDossiersPage() {
                         <ul>
                           {appAttachments.map((attachment) => (
                             <li key={attachment.id}>
-                              {attachment.doc_type} · {attachment.original_name}{" "}
+                              {attachmentTypeLabel(attachment.doc_type)} · {attachment.original_name}{" "}
                               <button
                                 type="button"
                                 className="link-inline"

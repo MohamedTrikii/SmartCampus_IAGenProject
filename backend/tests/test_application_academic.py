@@ -74,6 +74,13 @@ def test_nothing_is_saved_without_consent_or_when_rejected(client, db):
     assert _profile(db, "sa89-refus@test.tn") is None
 
 
+def test_submitted_academic_info_is_kept_in_the_application(client):
+    headers, reference = _draft(client, "sa89-academic-copy@test.tn")
+    assert _submit(client, headers, reference, academic=ACADEMIC).status_code == 200
+    kept = client.get(f"/api/v1/applications/{reference}/draft", headers=headers).json()["academic"]
+    assert kept["current_level"] == ACADEMIC["current_level"]
+
+
 def test_submission_rejects_an_unrecognized_consent_version(client):
     headers, reference = _draft(client, "sa89-consent-version@test.tn")
     response = client.post(

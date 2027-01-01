@@ -67,7 +67,7 @@ test("visiteur → chat → compte → préinscription → QCM → rendez-vous �
     await candidatePage.getByRole("button", { name: "Continuer" }).click();
     await expect(candidatePage.getByLabel("(obligatoire)")).toHaveValue("Bac obtenu");
     await candidatePage.getByRole("button", { name: "Sauvegarder et voir le récapitulatif" }).click();
-    await candidatePage.getByLabel("Diplôme").setInputFiles({
+    await candidatePage.getByLabel("Diplôme", { exact: true }).setInputFiles({
       name: "diplome.pdf",
       mimeType: "application/pdf",
       buffer: makePdf("Diplome fictif"),

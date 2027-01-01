@@ -165,9 +165,9 @@ les décisions via `/status`.
 | GET | `/applications/{ref}` | 🔒 propriétaire / personnel | dossier · 404 `APPLICATION_NOT_FOUND` · 403 `OUT_OF_SCOPE` |
 | PATCH | `/applications/{ref}/program` | 🔒 propriétaire, statut `brouillon` | `{"program_code"}` (formation active obligatoire) · 404 / 409 `APPLICATION_PROGRAM_LOCKED` |
 | GET | `/applications/{ref}/draft` | 🔒 propriétaire | informations académiques sauvegardées, version/date du consentement de brouillon et métadonnées des pièces |
-| PATCH | `/applications/{ref}/draft` | 🔒 propriétaire, statut `brouillon` ou `complement_demande` | `{"consent_for_draft":true,"consent_text_version","academic"?}` ; version autorisée `projet-2027-01` requise avant la sauvegarde |
+| PATCH | `/applications/{ref}/draft` | 🔒 propriétaire, statut `brouillon` ou `complement_demande` | `{"consent_for_draft":true,"consent_text_version","academic"?}` ; version autorisée `projet-2027-02` requise avant la sauvegarde |
 | GET | `/applications/{ref}/attachments` | 🔒 propriétaire / personnel dans son périmètre | métadonnées des pièces · 404 / 403 |
-| POST | `/applications/{ref}/attachments` | 🔒 propriétaire, brouillon consenti ou complément demandé | multipart `doc_type` (`releve_notes`, `diplome`, `identite`, `photo`) et `file` ; PDF, PNG ou JPEG, 10 Mo maximum |
+| POST | `/applications/{ref}/attachments` | 🔒 propriétaire, brouillon consenti ou complément demandé | multipart `doc_type` (`releve_notes`, `diplome`, `identite`, `photo`) et `file` ; PDF, PNG ou JPEG, 10 Mo maximum, 10 pièces par dossier · 409 `DRAFT_CONSENT_REQUIRED` / `ATTACHMENT_LIMIT_REACHED` · 413 · 415 · 422 `INVALID_DOCUMENT` / `PDF_ENCRYPTED` |
 | GET | `/applications/{ref}/attachments/{id}` | 🔒 propriétaire / personnel dans son périmètre | téléchargement protégé · 404 / 403 |
 | DELETE | `/applications/{ref}/attachments/{id}` | 🔒 propriétaire, statut `brouillon` ou `complement_demande` | retrait d'une pièce · 204 |
 | GET | `/applications/{ref}/history` | 🔒 propriétaire / personnel | historique chronologique des transitions du dossier (`status_history`) · 404 / 403 |
@@ -262,7 +262,6 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /chat/audio` | Voix (Whisper STT / TTS) |
 | `GET/PUT /candidates/me/profile` | Profil candidat |
 | `POST /orientation/recommendations`, `PATCH /recommendations/{id}` | Agent d'orientation + RAG, validation humaine |
-| `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
 | `PATCH /appointments/{id}` | Rendez-vous (report, annulation) |
 | `POST /interviews/{id}/decision` | Entretien et décision |

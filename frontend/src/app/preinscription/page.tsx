@@ -10,10 +10,13 @@ import {
   AcademicForm,
   Application,
   ApplicationAttachment,
+  ATTACHMENT_TYPES,
+  attachmentTypeLabel,
   buildAcademic,
   canChangeProgram,
   canSubmit,
   CONSENT_TEXT,
+  CONSENT_VERSION,
   createDraft,
   deleteApplicationAttachment,
   downloadApplicationAttachment,
@@ -23,6 +26,7 @@ import {
   fetchProgramOptions,
   nextStep,
   ProgramOption,
+  restoreAcademic,
   saveApplicationDraft,
   statusLabel,
   submitApplication,
@@ -40,6 +44,12 @@ export default function PreinscriptionPage() {
       <Preinscription />
     </RoleGuard>
   );
+}
+
+/** Ce qui a déjà été saisi dans l'orientation (gardé le temps de l'onglet) n'est pas redemandé. */
+function orientationForm(): AcademicForm {
+  const { current_level, bac_section, bac_year, bac_average } = savedForm.load().form;
+  return { current_level, bac_section, bac_year, bac_average };
 }
 
 /** Formulaire SA-89 : sauvegarde serveur après consentement, reprise, justificatifs et soumission. */
@@ -64,6 +74,7 @@ function Preinscription() {
   const [notice, setNotice] = useState<string>();
   const formRef = useRef(form);
   const activeReferenceRef = useRef<string | null>(null);
+  const openingRef = useRef(0); // numéro de la dernière ouverture : une réponse plus ancienne est ignorée
   const saveQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const load = useCallback(async () => {
@@ -79,13 +90,11 @@ function Preinscription() {
 
   useEffect(() => {
     void load();
-    const { current_level, bac_section, bac_year, bac_average } = savedForm.load().form;
-    const initialForm = { current_level, bac_section, bac_year, bac_average };
-    formRef.current = initialForm;
-    setForm(initialForm);
   }, [load]);
 
   function open(application: Application | null) {
+    const opening = ++openingRef.current;
+    const initialForm = orientationForm();
     setCurrent(application);
     activeReferenceRef.current = application?.reference ?? null;
     setProgramCode(application?.program_code ?? "");
@@ -98,34 +107,34 @@ function Preinscription() {
     setError(undefined);
     setNotice(undefined);
     setEditing(true);
-    formRef.current = EMPTY_ACADEMIC;
-    setForm(EMPTY_ACADEMIC);
+    formRef.current = application ? EMPTY_ACADEMIC : initialForm;
+    setForm(formRef.current);
     if (!application) {
-      const { current_level, bac_section, bac_year, bac_average } = savedForm.load().form;
-      const initialForm = { current_level, bac_section, bac_year, bac_average };
-      formRef.current = initialForm;
-      setForm(initialForm);
+      setBusy(false);
       return;
     }
 
     setBusy(true);
     void fetchApplicationDraft(application)
       .then((draft) => {
-        const academic = draft.academic;
-        const restoredForm: AcademicForm = {
-          current_level: academic?.current_level ?? "",
-          bac_section: academic?.bac_section ?? "",
-          bac_year: academic?.bac_year == null ? "" : String(academic.bac_year),
-          bac_average: academic?.bac_average == null ? "" : String(academic.bac_average),
-        };
+        if (openingRef.current !== opening) return;
+        const restoredForm = restoreAcademic(draft.academic, initialForm);
+        const granted = draft.draft_consent_text_version === CONSENT_VERSION;
         formRef.current = restoredForm;
         setForm(restoredForm);
-        setDraftConsentGranted(Boolean(draft.draft_consent_given_at));
-        setDraftConsent(Boolean(draft.draft_consent_given_at));
+        setDraftConsentGranted(granted);
+        setDraftConsent(granted);
         setAttachments(draft.attachments);
       })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setBusy(false));
+      .catch((e: Error) => {
+        if (openingRef.current !== opening) return;
+        // un formulaire vide ne doit pas pouvoir écraser les informations déjà enregistrées
+        setEditing(false);
+        setError(e.message);
+      })
+      .finally(() => {
+        if (openingRef.current === opening) setBusy(false);
+      });
   }
 
   function update(field: AcademicField, value: string) {
@@ -216,7 +225,8 @@ function Preinscription() {
       return;
     }
     setError(undefined);
-    if (!(await persistDraft(form))) return;
+    const opening = openingRef.current;
+    if (!(await persistDraft(form)) || openingRef.current !== opening) return;
     setStep(2);
   }
 
@@ -244,9 +254,9 @@ function Preinscription() {
     setError(undefined);
     try {
       const saved = await uploadApplicationAttachment(current, docType, file);
-      setAttachments(saved.attachments);
+      if (activeReferenceRef.current === current.reference) setAttachments(saved.attachments);
     } catch (e) {
-      setError((e as Error).message);
+      if (activeReferenceRef.current === current.reference) setError((e as Error).message);
     } finally {
       setUploading(false);
     }
@@ -366,11 +376,11 @@ function Preinscription() {
 
           {step === 1 && (
             <form className="orientation-form" onSubmit={checkAcademic} noValidate>
-              <fieldset>
+              <fieldset disabled={busy}>
                 <legend>Identité</legend>
                 <div>{user?.full_name}<br /><span className="muted">{user?.email} (compte connecté)</span></div>
               </fieldset>
-              <fieldset>
+              <fieldset disabled={busy}>
                 <legend>Parcours et diplôme</legend>
                 <label>
                   {FIELD_LABELS.current_level} (obligatoire)
@@ -430,13 +440,8 @@ function Preinscription() {
               </dl>
               <section aria-labelledby="attachments-title">
                 <h2 id="attachments-title">Pièces justificatives</h2>
-                <p className="muted">Formats acceptés : PDF, PNG ou JPEG; 10 Mo maximum par fichier.</p>
-                {([
-                  ["releve_notes", "Relevé de notes"],
-                  ["diplome", "Diplôme"],
-                  ["identite", "Pièce d'identité"],
-                  ["photo", "Photo"],
-                ] as const).map(([docType, label]) => (
+                <p className="muted">Formats acceptés : PDF, PNG ou JPEG ; 10 Mo maximum par fichier, 10 pièces maximum par dossier.</p>
+                {(Object.entries(ATTACHMENT_TYPES) as [ApplicationAttachment["doc_type"], string][]).map(([docType, label]) => (
                   <label key={docType}>
                     {label}
                     <input
@@ -455,7 +460,7 @@ function Preinscription() {
                   <ul>
                     {attachments.map((attachment) => (
                       <li key={attachment.id}>
-                        {attachment.doc_type} · {attachment.original_name}{" "}
+                        {attachmentTypeLabel(attachment.doc_type)} · {attachment.original_name}{" "}
                         <button type="button" className="link-inline" onClick={() => void downloadAttachment(attachment)}>
                           Télécharger
                         </button>{" "}

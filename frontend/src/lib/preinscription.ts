@@ -32,6 +32,14 @@ export type ApplicationDraft = {
   attachments: ApplicationAttachment[];
 };
 
+export const ATTACHMENT_TYPES: Record<ApplicationAttachment["doc_type"], string> = {
+  releve_notes: "Relevé de notes",
+  diplome: "Diplôme",
+  identite: "Pièce d'identité",
+  photo: "Photo",
+};
+export const attachmentTypeLabel = (type: string) => (ATTACHMENT_TYPES as Record<string, string>)[type] ?? type;
+
 /** Libellés de docs/acteurs-processus.md et ce que le candidat peut attendre ensuite. */
 export const APPLICATION_STATUS: Record<string, { label: string; next: string }> = {
   brouillon: { label: "Brouillon", next: "À compléter et à soumettre." },
@@ -56,11 +64,11 @@ export const canSubmit = (status: string) => status === "brouillon" || status ==
 export const canChangeProgram = (status: string) => status === "brouillon";
 
 // TODO : texte rédigé par l'équipe, à faire valider par l'établissement. Changer la version à chaque modification
-// du texte : elle est enregistrée avec le consentement.
-export const CONSENT_VERSION = "projet-2027-01";
+// du texte, ici et dans routes_applications.py : elle est enregistrée avec le consentement.
+export const CONSENT_VERSION = "projet-2027-02";
 export const CONSENT_TEXT =
-  "J'accepte que mes informations (identité du compte, formation choisie et informations académiques ci-dessus) soient " +
-  "enregistrées et consultées par les responsables de l'établissement pour traiter ma demande de préinscription.";
+  "J'accepte que mes informations (identité du compte, formation choisie, informations académiques) et les pièces " +
+  "que je joins (relevé de notes, diplôme, pièce d'identité, photo) soient enregistrées et consultées par les responsables de l'établissement pour traiter ma demande de préinscription.";
 
 // --- informations académiques -----------------------------------------------------
 export type AcademicForm = { current_level: string; bac_section: string; bac_year: string; bac_average: string };
@@ -70,6 +78,17 @@ export type Academic = { current_level?: string; bac_section?: string; bac_year?
 export type AcademicResult =
   | { ok: true; academic: Academic }
   | { ok: false; errors: Partial<Record<ProfileField, string>> };
+
+/** Formulaire d'un dossier repris ; sans information enregistrée, on garde `fallback` (réponses de l'orientation). */
+export function restoreAcademic(academic: ApplicationDraft["academic"], fallback: AcademicForm): AcademicForm {
+  if (!academic) return fallback;
+  return {
+    current_level: academic.current_level ?? "",
+    bac_section: academic.bac_section ?? "",
+    bac_year: academic.bac_year == null ? "" : String(academic.bac_year),
+    bac_average: academic.bac_average == null ? "" : String(academic.bac_average),
+  };
+}
 
 /** Mêmes contrôles que l'orientation (« 14,5 » accepté), avec le niveau actuel obligatoire et 2 décimales au plus. */
 export function buildAcademic(form: AcademicForm): AcademicResult {

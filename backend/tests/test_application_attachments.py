@@ -1,9 +1,15 @@
 from io import BytesIO
 
+import pytest
 from pypdf import PdfWriter
+from pypdf.errors import LimitReachedError
+from sqlalchemy import select
 
-from app.api.routes_applications import APPLICATION_CONSENT_VERSION
+from app.api import routes_applications
+from app.api.routes_applications import APPLICATION_CONSENT_VERSION, MAX_APPLICATION_ATTACHMENTS
 from app.core.config import settings
+from app.core.errors import ApiError
+from app.db.models_workflow import Application
 from conftest import login, register, user_with_role
 
 
@@ -226,3 +232,64 @@ def test_application_attachment_cannot_be_removed_after_submission(client, tmp_p
         headers=headers,
     )
     assert removed.status_code == 409
+
+
+def test_candidate_can_remove_an_attachment_whose_file_is_missing(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    headers, draft = _candidate_draft(client, "sa89-missing-file@test.tn")
+    _grant_draft_consent(client, headers, draft["reference"])
+    attachment = _upload_pdf(client, headers, draft["reference"])
+    for stored in tmp_path.rglob("*.pdf"):
+        stored.unlink()
+
+    endpoint = f"/api/v1/applications/{draft['reference']}/attachments"
+    assert client.get(f"{endpoint}/{attachment['id']}", headers=headers).status_code == 404
+    assert client.delete(f"{endpoint}/{attachment['id']}", headers=headers).status_code == 204
+    assert client.get(endpoint, headers=headers).json() == []
+
+
+def test_number_of_attachments_is_limited(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    headers, draft = _candidate_draft(client, "sa89-attachment-limit@test.tn")
+    _grant_draft_consent(client, headers, draft["reference"])
+    for _ in range(MAX_APPLICATION_ATTACHMENTS):
+        _upload_pdf(client, headers, draft["reference"])
+
+    refused = client.post(
+        f"/api/v1/applications/{draft['reference']}/attachments",
+        data={"doc_type": "diplome"},
+        files={"file": ("diplome.pdf", _pdf(), "application/pdf")},
+        headers=headers,
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "ATTACHMENT_LIMIT_REACHED"
+    assert len(list(tmp_path.rglob("*.pdf"))) == MAX_APPLICATION_ATTACHMENTS
+
+
+def test_consent_to_an_older_text_does_not_cover_attachments(client, db):
+    headers, draft = _candidate_draft(client, "sa89-old-consent@test.tn")
+    _grant_draft_consent(client, headers, draft["reference"])
+    application = db.scalar(select(Application).where(Application.reference == draft["reference"]))
+    application.draft_consent_text_version = "projet-2027-01"  # texte qui ne citait pas les pièces
+    db.commit()
+
+    refused = client.post(
+        f"/api/v1/applications/{draft['reference']}/attachments",
+        data={"doc_type": "identite"},
+        files={"file": ("identite.pdf", _pdf(), "application/pdf")},
+        headers=headers,
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "DRAFT_CONSENT_REQUIRED"
+
+
+@pytest.mark.parametrize("error", [AttributeError("items"), LimitReachedError("trop grand"), RecursionError()])
+def test_damaged_pdf_is_refused_whatever_the_parser_raises(monkeypatch, error):
+    def broken_reader(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(routes_applications, "PdfReader", broken_reader)
+    with pytest.raises(ApiError) as refused:
+        routes_applications._detect_application_attachment(_pdf())
+    assert refused.value.status_code == 422
+    assert refused.value.code == "INVALID_DOCUMENT"
