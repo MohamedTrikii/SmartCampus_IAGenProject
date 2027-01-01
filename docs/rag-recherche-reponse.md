@@ -258,3 +258,26 @@ quelques points. Les réponses du LLM sur ces documents et l'ingestion dans Post
 ```powershell
 cd llm-eval; python rag_eval.py --questions rag/questions_ecoles.jsonl
 ```
+
+## 10. Chiffres inventés : contrôle de la réponse (SA-58)
+
+`app/domain/grounding.py` contrôle chaque réponse du chat (`/chat/messages` et `/chat/ask`) avant l'affichage et
+l'enregistrement. Un **montant, une moyenne sur 20, une date ou un téléphone** n'est gardé que s'il figure dans ce que le
+modèle a lu : extraits officiels, catalogue, résultats d'outils, conversation. Sinon il est remplacé par
+« (montant à confirmer) » et la réponse invite à contacter le service des inscriptions. Dans `/chat/ask`,
+`has_reliable_answer` passe alors à `false`.
+
+Vérifié : aucun chiffre retiré à tort quand on recopie les 348 passages officiels.
+
+Ce que le contrôle ne voit pas :
+
+- un chiffre réel attribué à la mauvaise formation ou à la mauvaise école ;
+- une durée ou un nombre de crédits faux, un nombre écrit en lettres, une affirmation fausse sans chiffre ;
+- un chiffre faux proposé par le candidat lui-même et confirmé par le modèle.
+
+### Pourquoi pas un seuil de pertinence
+
+Écarter les questions sans réponse d'après le score E5 a été mesuré puis abandonné. Presque tous les scores dépassent 0,78,
+avec ou sans réponse : `RAG_MIN_SCORE=0.65` ne rejette rien. Avec un seuil de 0,82 appliqué aux seules questions sans
+vocabulaire d'études, 14 questions hors sujet sur 20 sont écartées, mais 3 bonnes questions sur 20 sont perdues (« Où êtes-vous
+situés ? ») et aucune des 24 questions sur les études sans réponse dans les documents n'est détectée.
