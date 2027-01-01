@@ -6,7 +6,7 @@ automatiquement** à partir des sites officiels. Personne ne saisit les formatio
 | Code | Site | Nom officiel (lu sur les sites) | Résultat de la 1ʳᵉ synchro (18/11/2026) |
 |---|---|---|---|
 | IIT | https://iit.tn/ | Institut International de Technologie | 69 pages, **17 formations** (prépa, 8 licences, 6 filières ingénieur, mastère, architecture) avec frais |
-| ISB | https://isb.tn/ | International School of Business | **0 page** : le site renvoie une page « Security check » aux robots |
+| ISB | https://isb.tn/ | International School of Business | 13 formations depuis le 01/01/2027 ; en novembre 2026, le site renvoyait une page « Security check » aux robots |
 | ISA | https://isa.tn/ | IIT Section of Architecture | 25 pages, **6 formations** (architecture « six ans », génies, mastères), sans frais affichés |
 | 2I2S | https://2i2s.tn/ | École Internationale des Sciences de Santé | 32 pages, **1 formation** (Licence en Sciences Infirmières, 3 ans) |
 | NAU | https://nau.tn/ | North American Private University | 8 pages gardées pour le RAG ; site du groupe (liste IIT, ISB, ISA), **aucune formation attendue** |

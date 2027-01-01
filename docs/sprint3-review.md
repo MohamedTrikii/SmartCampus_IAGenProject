@@ -9,10 +9,10 @@ responsable gère les documents, le catalogue et les dossiers.
 
 **Verdict** : objectif **atteint dans le code, pas encore démontré en conditions réelles**. Tous les écrans prévus sont
 dans `develop`, et le parcours complet (chat → compte → préinscription → QCM → rendez-vous → décision humaine) est joué
-dans un navigateur à chaque PR. Il reste à relire le guide pilote (SA-102) et à jouer la démo une fois avec le vrai
-modèle de langage, E5 et PostgreSQL ensemble.
+dans un navigateur à chaque PR. Il reste à suivre le guide pilote (SA-102) sur un autre poste et à jouer la démo une fois
+avec le vrai modèle de langage, E5 et PostgreSQL ensemble.
 
-**Qualité mesurée sur `develop` (01/01/2027)** : 463 tests `pytest`, 95 tests `vitest` et 14 parcours Playwright verts.
+**Qualité mesurée sur `develop` (01/01/2027)** : 597 tests `pytest`, 105 tests `vitest` et 19 parcours Playwright verts.
 La CI vérifie aussi les migrations (PostgreSQL 16 + pgvector) et la construction des images Docker. Dans les parcours, le
 modèle de langage et les embeddings sont simulés : ils vérifient l'application, pas la qualité des réponses.
 
@@ -21,7 +21,7 @@ modèle de langage et les embeddings sont simulés : ils vérifient l'applicatio
 Règle appliquée (Definition of Done) : une tâche est **faite** quand sa PR est fusionnée dans `develop`, CI verte et
 relue. « Responsable » = membre à qui la tâche est attribuée ; l'auteur de chaque PR est visible sur GitHub.
 
-État au 01/01/2027 : **12 faites sur 13**, 1 en relecture.
+État au 01/01/2027 : **12 faites sur 13**, 1 à terminer.
 
 | Story | Tâche | Responsable | État | Preuve ou reste à faire |
 |---|---|---|---|---|
@@ -37,10 +37,14 @@ relue. « Responsable » = membre à qui la tâche est attribuée ; l'auteur de 
 | | SA-97 Suivi des candidats | Ibrahim | ✅ | #152 |
 | SA-99 Intégration et validation | SA-100 Connecter interfaces, backend et IA | Mohamed | ✅ | #148, #154, #161, #162, #173 (écrans vérifiés par rôle, Docker), #174 (ergonomie et sécurité) |
 | | SA-101 Tester les parcours complets | Skandar | ✅ | #171, [rapport avec captures](tests-parcours.md) |
-| | SA-102 Version pilote et guide | Ibrahim | 🟡 | [guide-pilote.md](guide-pilote.md) à relire et à suivre sur un autre poste |
+| | SA-102 Version pilote et guide | Ibrahim | 🟡 | #175 : [guide-pilote.md](guide-pilote.md) relu et fusionné ; reste à le suivre sur un autre poste |
 
 Travail hors tâches du sprint, fusionné pendant la période : #145 (SA-57, SA-58 : jeu de test et réglages de la
 recherche RAG, reliquat du Sprint 2), #121 (SA-33, SA-34 : résultats du banc LLM sur GPU T4, travail de Skandar),
+#176 (SA-89 : brouillon de préinscription conservé), #177 (SA-87 : règles d'orientation validées par un responsable),
+#178 et #179 (SA-19 : formations et documents de l'ISB, de l'ISA et de 2I2S), #180 (SA-58 : chiffres absents des sources
+retirés des réponses), #181 (SA-83 : vouvoiement et contraste), #182 ([message vocal](message-vocal.md)),
+#183 ([suivi du candidat](suivi-candidat.md)), #184 ([lexique tunisien et Arabizi](dialecte.md)),
 #147 (SA-28 : connexion du compte admin de démo), #157 et #158 (SA-9 : historique de `main` par sprint, fermeture
 automatique des issues), #167 (SA-79 : écran du QCM du candidat).
 
@@ -58,13 +62,13 @@ et 5. Deux points à ne pas oublier :
 |---|---|---|---|
 | 1 | Élevée | L'ensemble vrai modèle + E5 + PostgreSQL n'a jamais été joué en entier : mémoire insuffisante sur le poste de développement | répéter la démo sur une machine avec plus de mémoire avant la soutenance |
 | 2 | Élevée | Qualité de l'IA : `qwen2.5:3b` comprend 41 à 50 % des intentions en Arabizi selon le banc (`choix-llm.md`) ; notation humaine non faite | tester un modèle plus fort, faire la notation, puis LoRA |
-| 3 | Élevée | Le RAG écarte mal les questions hors sujet : sur le jeu de test, aucune n'est rejetée au seuil actuel (0,65), car leurs scores ressemblent à ceux des bonnes réponses | contrôle de pertinence après la recherche, pas seulement un seuil |
-| 4 | Élevée | Aucune condition d'accès en base : l'orientation ne peut pas se prononcer (elle le dit depuis #174) | saisie par un responsable académique (`/rules`) ; jamais inventées par l'équipe |
-| 5 | Moyenne | Aucun email ni relance : le candidat doit revenir voir son dossier | Sprint 4 (processus P6) |
+| 3 | Élevée | Le RAG écarte mal les questions hors sujet : sur le jeu de test, aucune n'est rejetée au seuil actuel (0,65), car leurs scores ressemblent à ceux des bonnes réponses | depuis #180, un chiffre absent des sources est retiré de la réponse ; une affirmation fausse sans chiffre peut encore passer |
+| 4 | Élevée | Aucune condition d'accès en base : l'orientation ne peut pas se prononcer (elle le dit depuis #174) | saisie par un responsable académique dans *Gestion → Règles* (#177) ; jamais inventées par l'équipe |
+| 5 | Moyenne | Emails et relances codés (#183) mais jamais essayés avec un vrai fournisseur SMTP | choisir un fournisseur et remplir `SMTP_*` |
 | 6 | Moyenne | Report et annulation d'un rendez-vous non faits | Sprint 4 |
-| 7 | Moyenne | Pas d'écran pour les conditions d'accès, les questions du QCM, les créneaux, les rôles, ni pour la demande d'équivalence côté candidat | Swagger en attendant (voir le guide) |
+| 7 | Moyenne | Pas d'écran pour les questions du QCM, les créneaux, les rôles, ni pour la demande d'équivalence côté candidat | Swagger en attendant (voir le guide) |
 | 8 | Moyenne | `npm audit` signale une faille critique dans Next.js 14 | montée de version à tester à part |
-| 9 | Moyenne | ISB : le site bloque la lecture automatique, aucune formation récupérée | demander un export ou une autorisation à l'ISB |
+| 9 | Faible | ISB : le site bloquait la lecture automatique en novembre ; il répond depuis le 01/01/2027 (13 formations lues, #178) mais peut se fermer à nouveau | demander un accord écrit à l'ISB |
 | 10 | Faible | Limites de débit gardées en mémoire, par processus | stockage partagé si plusieurs processus |
 
 ## 4. Ce qui a bien marché / à améliorer
