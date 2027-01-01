@@ -7,6 +7,8 @@ import { ApiError } from "@/lib/api";
 import {
   Course,
   durationLabel,
+  feesNotes,
+  feeStatus,
   fetchCourses,
   fetchProgram,
   formatDecimal,
@@ -18,7 +20,7 @@ import {
   ProgramDetail,
   requirementLines,
 } from "@/lib/formations";
-import { feeLabel, feePeriod, FEES_NOTE, formatAmount } from "@/lib/orientation";
+import { feeLabel, feePeriod, formatAmount } from "@/lib/orientation";
 import styles from "../formations.module.css";
 
 /** Fiche publique d'une formation (SA-86) : conditions, frais et matières tels que renvoyés par l'API. */
@@ -102,19 +104,20 @@ export default function FormationPage() {
         <>
           <div className={styles.scroll}>
             <table className="fees">
-              <thead><tr><th>Frais</th><th>Année</th><th>Montant</th></tr></thead>
+              <thead><tr><th>Frais</th><th>Année</th><th>Montant</th><th>Statut</th></tr></thead>
               <tbody>
                 {program.fees.map((fee) => (
                   <tr key={`${fee.academic_year}-${fee.fee_type}`}>
                     <td>{feeLabel(fee.fee_type)}</td>
                     <td>{fee.academic_year}</td>
                     <td>{formatAmount(fee.amount, fee.currency)}{feePeriod(fee.fee_type)}</td>
+                    <td><span className={fee.is_official ? "badge ok" : "badge warn"}>{feeStatus(fee)}</span></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="muted">{FEES_NOTE}</p>
+          {feesNotes(program.fees).map((note) => <p key={note} className="muted">{note}</p>)}
         </>
       )}
 

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   Course,
   durationLabel,
+  Fee,
+  feesNotes,
+  feeStatus,
   filterPrograms,
   filtersFromQuery,
   filtersToQuery,
@@ -15,7 +18,9 @@ import {
   ProgramSummary,
   rememberFilters,
   requirementLines,
+  UNOFFICIAL_FEES_NOTE,
 } from "./formations";
+import { FEES_NOTE } from "./orientation";
 
 const program = (code: string, name: string, level: string, institution: string): ProgramSummary => ({
   code,
@@ -100,6 +105,22 @@ describe("fiche formation (SA-86)", () => {
       ["S2", ["C"]],
       [null, ["X"]],
     ]);
+  });
+
+  it("ne présente jamais un montant non officiel comme officiel", () => {
+    const fee = (is_official: boolean): Fee => ({
+      academic_year: "test",
+      fee_type: "inscription",
+      amount: "1.00",
+      currency: "TND",
+      is_official,
+    });
+    expect(feeStatus(fee(true))).toBe("Officiel");
+    expect(feeStatus(fee(false))).toBe("Non officiel");
+    expect(feesNotes([fee(true)])).toEqual([FEES_NOTE]);
+    expect(feesNotes([fee(false)])).toEqual([UNOFFICIAL_FEES_NOTE]);
+    expect(feesNotes([fee(true), fee(false)])).toEqual([FEES_NOTE, UNOFFICIAL_FEES_NOTE]);
+    expect(feesNotes([])).toEqual([]);
   });
 
   it("n'accepte qu'une adresse web comme source officielle", () => {
