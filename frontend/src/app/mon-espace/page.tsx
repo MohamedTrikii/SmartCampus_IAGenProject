@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import MesPreinscriptions from "@/components/MesPreinscriptions";
 import MesNotifications from "@/components/MesNotifications";
+import EmailAConfirmer from "@/components/EmailAConfirmer";
 import { Conversation, listConversations } from "@/lib/api";
 import { loginHref } from "@/lib/navigation";
 import { roleLabel } from "@/lib/roles";
@@ -41,6 +42,7 @@ export default function MonEspacePage() {
         <dd>{new Date(user.created_at).toLocaleDateString("fr-FR")}</dd>
       </dl>
 
+      {user.email_to_confirm && <EmailAConfirmer email={user.email} />}
       <MesNotifications />
 
       {user.role === "candidate" && (

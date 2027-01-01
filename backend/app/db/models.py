@@ -80,6 +80,10 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(30))
     role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="user_role"), default=UserRole.candidate)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # vide tant que la personne n'a pas prouvé qu'elle lit cette adresse : aucun email de suivi (SA-84)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # augmente quand le mot de passe change : les anciens jetons ne sont plus acceptés
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     sessions: Mapped[list["VisitorSession"]] = relationship(back_populates="user")

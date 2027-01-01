@@ -3,17 +3,21 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbDep, OptionalVisitor, require_roles
-from app.api.schemas import RegisterIn, RoleUpdateIn, SessionOut, TokenOut, UserOut
+from app.api.schemas import (
+    EmailTokenIn, ForgotPasswordIn, RegisterIn, ResetPasswordIn, RoleUpdateIn, SessionOut, TokenOut, UserOut,
+)
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.core.rate_limit import login_rate_limit, login_succeeded
+from app.core.rate_limit import account_email_limit, login_rate_limit, login_succeeded
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.models import User, UserRole, VisitorSession
+from app.services import account_emails
+from app.services.mailer import email_enabled
 
 router = APIRouter()
 
@@ -46,7 +50,7 @@ def read_session(db: DbDep, session: OptionalVisitor):
 
 
 @router.post("/auth/register", response_model=UserOut, status_code=status.HTTP_201_CREATED, tags=["auth"])
-def register(payload: RegisterIn, db: DbDep, session: OptionalVisitor):
+def register(payload: RegisterIn, db: DbDep, session: OptionalVisitor, tasks: BackgroundTasks):
     """Crée un compte candidat. Si X-Session-Id est fourni, la session anonyme (et son historique) est rattachée."""
     email = payload.email.lower()
     if db.scalar(select(User).where(User.email == email)):
@@ -62,6 +66,8 @@ def register(payload: RegisterIn, db: DbDep, session: OptionalVisitor):
     if session is not None and session.user_id is None:
         session.user_id = user.id
     db.commit()
+    if email_enabled():
+        tasks.add_task(account_emails.deliver, *account_emails.verify_email(user))
     return user
 
 
@@ -72,7 +78,53 @@ def login(db: DbDep, request: Request, form: Annotated[OAuth2PasswordRequestForm
     if user is None or not verify_password(form.password, user.password_hash) or not user.is_active:
         raise ApiError(status.HTTP_401_UNAUTHORIZED, "Email ou mot de passe incorrect", "INVALID_CREDENTIALS")
     login_succeeded(request, form.username)
-    return TokenOut(access_token=create_access_token(str(user.id), user.role.value))
+    return TokenOut(access_token=create_access_token(str(user.id), user.role.value, user.token_version))
+
+
+def _require_email() -> None:
+    if not email_enabled():
+        raise ApiError(status.HTTP_503_SERVICE_UNAVAILABLE,
+                       "L'envoi d'emails n'est pas activé : contactez l'administration.", "EMAIL_DISABLED")
+
+
+def _invalid_link() -> ApiError:
+    return ApiError(status.HTTP_400_BAD_REQUEST, "Ce lien a expiré ou a déjà servi : demandez-en un nouveau.",
+                    "LINK_INVALID")
+
+
+@router.post("/auth/password/forgot", status_code=status.HTTP_202_ACCEPTED, tags=["auth"])
+def forgot_password(payload: ForgotPasswordIn, request: Request, db: DbDep, tasks: BackgroundTasks):
+    """Envoie un lien valable 30 minutes. Même réponse si le compte n'existe pas : on ne révèle pas qui est inscrit."""
+    _require_email()
+    account_email_limit(request, payload.email)
+    user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    if user is not None and user.is_active:
+        tasks.add_task(account_emails.deliver, *account_emails.reset_email(user))
+    return {"detail": "Si un compte existe avec cet email, un lien vient d'être envoyé."}
+
+
+@router.post("/auth/password/reset", status_code=status.HTTP_204_NO_CONTENT, tags=["auth"])
+def reset_password(payload: ResetPasswordIn, request: Request, db: DbDep) -> None:
+    """Nouveau mot de passe avec le lien reçu ; toutes les sessions ouvertes sont déconnectées."""
+    user = account_emails.reset_password(db, payload.token, payload.password)
+    if user is None:
+        raise _invalid_link()
+    login_succeeded(request, user.email)
+
+
+@router.post("/auth/email/send-link", status_code=status.HTTP_202_ACCEPTED, tags=["auth"])
+def send_verification(request: Request, user: CurrentUser, tasks: BackgroundTasks):
+    _require_email()
+    if user.email_verified_at is None:
+        account_email_limit(request, user.email)
+        tasks.add_task(account_emails.deliver, *account_emails.verify_email(user))
+    return {"detail": "Un lien vient d'être envoyé à votre adresse."}
+
+
+@router.post("/auth/email/verify", status_code=status.HTTP_204_NO_CONTENT, tags=["auth"])
+def verify_email(payload: EmailTokenIn, db: DbDep) -> None:
+    if not account_emails.confirm_email(db, payload.token):
+        raise _invalid_link()
 
 
 @router.get("/auth/me", response_model=UserOut, tags=["auth"])

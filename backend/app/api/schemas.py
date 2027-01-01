@@ -3,8 +3,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field
 
+from app.core.config import settings
 from app.db.models import MessageRole, ProgramLevel, UserRole
 
 
@@ -34,6 +35,26 @@ class UserOut(ORM):
     full_name: str
     role: UserRole
     created_at: datetime
+    email_verified_at: datetime | None = Field(default=None, exclude=True)
+
+    @computed_field
+    @property
+    def email_to_confirm(self) -> bool:
+        """Vrai si l'envoi d'emails est activé et que l'adresse n'est pas encore confirmée (SA-84)."""
+        return bool(settings.smtp_host) and self.email_verified_at is None
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(max_length=2000)
+    password: str = Field(min_length=8, max_length=72)
+
+
+class EmailTokenIn(BaseModel):
+    token: str = Field(max_length=2000)
 
 
 class TokenOut(BaseModel):

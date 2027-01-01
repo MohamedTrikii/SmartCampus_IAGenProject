@@ -93,3 +93,18 @@ def escalation_message(status: A, *, reference: str, name: str, candidate: str) 
             _letter(name, f"{candidate} n'a pas répondu à deux relances. Étape en attente : {todo}. "
                           f"Le dossier {reference} vous est attribué : merci de contacter cette personne.",
                     "gestion/dossiers"))
+
+
+# ---------------------------------------------------------------- compte (SA-84)
+def password_reset_email(name: str, link: str) -> tuple[str, str]:
+    return "SmartCampus : choisir un nouveau mot de passe", (
+        f"Bonjour {name},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien dans les 30 minutes :\n{link}\n\n"
+        "Il ne fonctionne qu'une fois. Si vous n'avez rien demandé, ignorez ce message : "
+        "votre mot de passe ne change pas.\n\nSmartCampus")
+
+
+def verification_email(name: str, link: str) -> tuple[str, str]:
+    return "SmartCampus : confirmez votre adresse email", (
+        f"Bonjour {name},\n\nPour recevoir les nouvelles de votre dossier par email, confirmez votre adresse dans les "
+        f"3 jours :\n{link}\n\nSi vous n'avez pas créé de compte SmartCampus, n'ouvrez pas ce lien et ignorez ce "
+        "message.\n\nSmartCampus")

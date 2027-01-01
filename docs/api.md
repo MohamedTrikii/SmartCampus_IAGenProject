@@ -65,7 +65,11 @@ Validation (422) : `{"detail": "Données invalides", "code": "VALIDATION_ERROR",
 |---|---|---|---|
 | POST | `/auth/register` | 🌐 (+ `X-Session-Id` facultatif) | `{"email","password" (≥ 8),"full_name"}` → `201 UserOut` (rôle `candidate`). Si `X-Session-Id` est fourni, la session anonyme est **rattachée** au compte (historique conservé). 409 si email déjà utilisé. |
 | POST | `/auth/login` | 🌐 | formulaire OAuth2 `username` (email), `password` → `{"access_token","token_type":"bearer"}` · 401 sinon · 429 après 10 échecs en une minute pour cet email |
-| GET | `/auth/me` | 🔒 tous rôles | → `UserOut {"id","email","full_name","role","created_at"}` |
+| GET | `/auth/me` | 🔒 tous rôles | → `UserOut {"id","email","full_name","role","created_at","email_to_confirm"}` ; `email_to_confirm` : vrai si l'envoi d'emails est activé et l'adresse pas encore confirmée |
+| POST | `/auth/password/forgot` | 🌐 | `{"email"}` → `202` et un lien par email (30 min, un seul usage) ; même réponse si le compte n'existe pas · 429 après 3 demandes en 15 min pour cet email · 503 `EMAIL_DISABLED` sans SMTP |
+| POST | `/auth/password/reset` | 🌐 | `{"token","password" (≥ 8)}` → `204`, toutes les sessions ouvertes sont déconnectées · 400 `LINK_INVALID` |
+| POST | `/auth/email/send-link` | 🔒 tous rôles | nouveau lien de confirmation → `202` · 429 et 503 comme ci-dessus |
+| POST | `/auth/email/verify` | 🌐 | `{"token"}` (valable 3 jours) → `204` · 400 `LINK_INVALID` |
 | PATCH | `/users/{id}/role` | 🔒 `admin` | `{"role"}` → `UserOut` · 403 pour les autres rôles · 404 si inconnu |
 
 ### Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82)

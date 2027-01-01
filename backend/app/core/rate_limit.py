@@ -23,6 +23,9 @@ from app.core.errors import ApiError
 
 WINDOW_S = 60.0
 ANONYMOUS_IP_FACTOR = 3
+EMAIL_WINDOW_S = 900.0  # liens envoyés par email : on ne remplit pas la boîte de quelqu'un d'autre
+EMAILS_PER_ADDRESS = 3
+EMAIL_REQUESTS_PER_IP = 30
 
 
 class SlidingWindowLimiter:
@@ -30,20 +33,20 @@ class SlidingWindowLimiter:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
-    def hit(self, key: str, limit: int, now: float | None = None) -> float | None:
+    def hit(self, key: str, limit: int, now: float | None = None, window: float = WINDOW_S) -> float | None:
         """Enregistre une requête ; renvoie le délai d'attente (s) si la limite est dépassée, sinon None."""
         if limit <= 0:
             return None
         now = time.monotonic() if now is None else now
         with self._lock:
             hits = self._hits[key]
-            while hits and hits[0] <= now - WINDOW_S:
+            while hits and hits[0] <= now - window:
                 hits.popleft()
             if len(hits) >= limit:
-                return max(0.0, hits[0] + WINDOW_S - now)
+                return max(0.0, hits[0] + window - now)
             hits.append(now)
             if len(self._hits) > 50_000:  # borne mémoire : on oublie les clés inactives
-                for stale in [k for k, v in self._hits.items() if not v or v[-1] <= now - WINDOW_S]:
+                for stale in [k for k, v in self._hits.items() if not v or v[-1] <= now - EMAIL_WINDOW_S]:
                     del self._hits[stale]
             return None
 
@@ -65,8 +68,9 @@ def _client_ip(request: Request) -> str:
 
 def _refuse(retry_after: float) -> ApiError:
     seconds = max(1, math.ceil(retry_after))
+    delay = f"{seconds} s" if seconds <= 90 else f"{math.ceil(seconds / 60)} min"
     return ApiError(status.HTTP_429_TOO_MANY_REQUESTS,
-                    f"Trop de requêtes : réessayez dans {seconds} s.", "RATE_LIMITED",
+                    f"Trop de requêtes : réessayez dans {delay}.", "RATE_LIMITED",
                     headers={"Retry-After": str(seconds)})
 
 
@@ -85,6 +89,15 @@ def chat_rate_limit(request: Request, user: OptionalUser,
     retry = LIMITER.hit(key, limit)
     if retry is not None:
         raise _refuse(retry)
+
+
+def account_email_limit(request: Request, email: str) -> None:
+    """Liens de compte demandés, par adresse IP puis par email ; même réponse que le compte existe ou non."""
+    for key, limit in ((f"account-mail:ip:{_client_ip(request)}", EMAIL_REQUESTS_PER_IP),
+                       (f"account-mail:{email.strip().lower()[:254]}", EMAILS_PER_ADDRESS)):
+        retry = LIMITER.hit(key, limit, window=EMAIL_WINDOW_S)
+        if retry is not None:
+            raise _refuse(retry)
 
 
 def _login_key(request: Request, email: str) -> str:

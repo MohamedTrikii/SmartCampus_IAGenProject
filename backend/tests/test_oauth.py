@@ -11,7 +11,7 @@ from app.core import oauth
 from app.core.config import settings
 from app.core.oauth import PROVIDERS, OAuthError, OAuthIdentity
 from app.db.models import Conversation, User, UserIdentity, VisitorSession
-from tests.conftest import register
+from tests.conftest import login, register
 
 API = "/api/v1"
 
@@ -100,6 +100,20 @@ def test_verified_email_links_existing_password_account(client, providers, ident
     # le mot de passe fonctionne toujours
     assert client.post(f"{API}/auth/login", data={"username": "amira@gmail.com", "password": "motdepasse1"}) \
         .status_code == 200
+
+
+def test_password_set_before_the_address_was_proven_is_removed(client, providers, identity, monkeypatch):
+    """Un tiers inscrit d'avance avec l'adresse d'une autre personne ne garde pas l'accès à son compte (SA-84)."""
+    from app.services import account_emails
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.test")
+    monkeypatch.setattr(account_emails, "send_now", lambda *_: None)
+    email = identity["value"].email
+    register(client, email)
+    intruder = login(client, email, "motdepasse1")
+    assert "token" in full_login(client)
+    assert client.get("/api/v1/auth/me", headers=intruder).status_code == 401
+    assert client.post("/api/v1/auth/login", data={"username": email, "password": "motdepasse1"}).status_code == 401
 
 
 def test_unverified_email_never_takes_over_an_account(client, providers, identity, db):

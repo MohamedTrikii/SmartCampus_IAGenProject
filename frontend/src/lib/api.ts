@@ -47,7 +47,15 @@ export type Conversation = {
   created_at: string;
   updated_at: string;
 };
-export type User = { id: string; email: string; full_name: string; role: string; created_at: string };
+export type User = {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  created_at: string;
+  /** adresse pas encore confirmée, alors que l'envoi d'emails est activé (SA-84) */
+  email_to_confirm?: boolean;
+};
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string) {
