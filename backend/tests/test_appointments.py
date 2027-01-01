@@ -534,3 +534,83 @@ def test_slot_creation_errors_via_api(client, db):
     backwards = {"starts_at": _tomorrow(16).isoformat(), "ends_at": _tomorrow(15).isoformat()}
     rejected = client.post("/api/v1/availability-slots", json=backwards, headers=headers)
     assert rejected.status_code == 400 and rejected.json()["code"] == "SLOT_INVALID"
+
+
+# ---------------------------------------------------------------- report et annulation par le candidat (P4)
+API = "/api/v1"
+
+
+@pytest.fixture
+def booked(client, db, available_slot):
+    """Rendez-vous réservé par l'API, et deux autres créneaux libres."""
+    others = [AvailabilitySlot(interviewer_id=available_slot.interviewer_id, location=f"Salle {n}",
+                               starts_at=available_slot.starts_at + timedelta(days=n),
+                               ends_at=available_slot.ends_at + timedelta(days=n)) for n in (1, 2)]
+    db.add_all(others)
+    db.commit()
+    headers, app_data = _create_candidate_application(client, db, "report@test.tn", ApplicationStatus.prete_entretien)
+    r = client.post(f"{API}/appointments", json={"application_id": app_data["id"], "slot_id": available_slot.id},
+                    headers=headers)
+    assert r.status_code == 201 and r.json()["reschedules_left"] == 2
+    return headers, r.json(), app_data, others
+
+
+def _free_slots(client, headers):
+    return {s["id"] for s in client.get(f"{API}/availability-slots", headers=headers).json()}
+
+
+def test_candidate_moves_the_appointment_twice_at_most(client, db, booked, available_slot):
+    headers, appointment, _, (second, third) = booked
+    url = f"{API}/appointments/{appointment['id']}"
+    moved = client.patch(url, json={"slot_id": second.id}, headers=headers)
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["status"] == "reporte" and moved.json()["reschedules_left"] == 1
+    assert moved.json()["location"] == "Salle 1" and moved.json()["slot_id"] == second.id
+    assert _free_slots(client, headers) == {available_slot.id, third.id}
+    assert client.patch(url, json={"slot_id": third.id}, headers=headers).json()["reschedules_left"] == 0
+    refused = client.patch(url, json={"slot_id": second.id}, headers=headers)
+    assert refused.status_code == 409 and refused.json()["code"] == "APPOINTMENT_CHANGE_REJECTED"
+    assert _free_slots(client, headers) == {available_slot.id, second.id}  # refus : rien n'a bougé
+    subjects = [n["subject"] for n in client.get(f"{API}/notifications", headers=headers).json()]
+    assert sum("déplacé" in s for s in subjects) == 2
+
+
+def test_cancel_frees_the_slot_and_lets_the_candidate_book_again(client, db, booked, available_slot):
+    from conftest import login
+
+    headers, appointment, app_data, (second, _) = booked
+    url = f"{API}/appointments/{appointment['id']}/cancel"
+    r = client.post(url, json={"reason": " Examen le même jour "}, headers=headers)
+    assert r.status_code == 200 and r.json()["status"] == "annule"
+    assert available_slot.id in _free_slots(client, headers)
+    dossier = next(a for a in client.get(f"{API}/applications", headers=headers).json() if a["id"] == app_data["id"])
+    assert dossier["status"] == "prete_entretien"
+    notice = client.get(f"{API}/notifications", headers=login(client, *ADMIN)).json()[0]
+    assert "annulé" in notice["subject"] and "Examen le même jour" in notice["body"]
+    assert client.post(url, json={}, headers=headers).status_code == 409  # déjà annulé
+    again = client.post(f"{API}/appointments", json={"application_id": app_data["id"], "slot_id": second.id},
+                        headers=headers)
+    assert again.status_code == 201
+
+
+def test_changes_are_refused_for_others_taken_slots_and_past_appointments(client, db, booked):
+    headers, appointment, app_data, (second, third) = booked
+    url = f"{API}/appointments/{appointment['id']}"
+    other, _ = _create_candidate_application(client, db, "intrus@test.tn")
+    assert client.patch(url, json={"slot_id": second.id}, headers=other).status_code == 404
+    assert client.post(f"{url}/cancel", json={}, headers=other).status_code == 404
+    assert client.patch(url, json={"slot_id": appointment["slot_id"]}, headers=headers).status_code == 409
+    db.get(AvailabilitySlot, second.id).is_booked = True
+    db.commit()
+    for slot_id in (second.id, 99999):
+        taken = client.patch(url, json={"slot_id": slot_id}, headers=headers)
+        assert taken.status_code == 409 and taken.json()["code"] == "SLOT_UNAVAILABLE"
+    application = db.get(Application, UUID(app_data["id"]), populate_existing=True)
+    application.status = ApplicationStatus.acceptee  # décision déjà prise
+    db.commit()
+    assert client.post(f"{url}/cancel", json={}, headers=headers).status_code == 409
+    application.status = ApplicationStatus.entretien_planifie
+    db.get(Appointment, UUID(appointment["id"])).starts_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.commit()
+    assert client.post(f"{url}/cancel", json={}, headers=headers).status_code == 409
+    assert client.patch(url, json={"slot_id": third.id}, headers=headers).status_code == 409

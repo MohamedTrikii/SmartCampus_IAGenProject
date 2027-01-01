@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  Appointment, appointmentLabel, bookableDossiers, dayLabel, Dossier, groupByDay, isLink, notBookableReason, Slot,
+  Appointment, appointmentLabel, bookableDossiers, canCancel, canMove, dayLabel, Dossier, groupByDay, isLink, notBookableReason, Slot,
   splitAppointments, timeRange,
 } from "./rendezVous";
 
@@ -33,6 +33,15 @@ describe("rendez-vous (SA-90)", () => {
   it("range les créneaux par jour, du plus proche au plus lointain", () => {
     const groups = groupByDay([slot(3, "2027-02-02T08:00:00Z"), slot(2, "2027-02-01T10:00:00Z"), slot(1, "2027-02-01T08:00:00Z")]);
     expect(groups.map((g) => g.slots.map((s) => s.id))).toEqual([[1, 2], [3]]);
+  });
+
+  it("permet de changer la date ou d'annuler seulement avant le début", () => {
+    const [before, after] = [new Date("2027-02-01T08:00:00Z"), new Date("2027-02-01T09:10:00Z")];
+    const a = { ...appointment("a", "en_attente"), reschedules_left: 1 };
+    expect([canMove(a, before), canCancel(a, before)]).toEqual([true, true]);
+    expect([canMove(a, after), canCancel(a, after)]).toEqual([false, false]);
+    expect([canMove({ ...a, reschedules_left: 0 }, before), canCancel({ ...a, reschedules_left: 0 }, before)]).toEqual([false, true]);
+    expect(canCancel({ ...a, status: "annule" }, before)).toBe(false);
   });
 
   it("sépare les rendez-vous à venir des passés et annulés", () => {

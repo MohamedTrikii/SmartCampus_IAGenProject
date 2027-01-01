@@ -10,14 +10,29 @@ from app.db.models_workflow import (
     Appointment,
     AppointmentStatus,
     AvailabilitySlot,
+    Notification,
+    NotificationType,
 )
 from app.db.models import User, UserRole
-from app.domain.workflow import CANDIDAT, change_status
+from app.domain.messages import appointment_moved, format_appointment, interviewer_notice
+from app.domain.workflow import CANDIDAT, TransitionError, change_status, record_candidate_activity
 
 
 SLOTS_MAX_LIMIT = 200
 INTERVIEWER_ROLES = (UserRole.interviewer, UserRole.admin)  # qui peut tenir un entretien
 SLOT_MAX_DURATION = timedelta(hours=8)  # garde-fou de saisie (une fin le mois suivant), pas une règle officielle
+
+
+ACTIVE_STATUSES = (AppointmentStatus.en_attente, AppointmentStatus.confirme, AppointmentStatus.reporte)
+
+
+class AppointmentRejected(ValueError):
+    """Report ou annulation refusés : `code` et `status_code` sont repris tels quels par la route."""
+
+    def __init__(self, message: str, code: str = "APPOINTMENT_CHANGE_REJECTED", status_code: int = 409):
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
 
 
 class SlotRejected(ValueError):
@@ -146,13 +161,7 @@ def book_appointment(
         select(Appointment.id)
         .where(
             Appointment.application_id == application.id,
-            Appointment.status.in_(
-                (
-                    AppointmentStatus.en_attente,
-                    AppointmentStatus.confirme,
-                    AppointmentStatus.reporte,
-                )
-            ),
+            Appointment.status.in_(ACTIVE_STATUSES),
         )
         .limit(1)
     )
@@ -198,5 +207,91 @@ def book_appointment(
         CANDIDAT,
         user_id=candidate_id,
     )
+    db.flush()
+    return appointment
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _changeable(db: Session, candidate_id: UUID, appointment_id: UUID) -> tuple[Application, Appointment]:
+    """Rendez-vous que ce candidat peut encore changer. Le dossier est verrouillé d'abord, comme à la réservation."""
+    application = db.scalar(
+        select(Application)
+        .where(
+            Application.id == select(Appointment.application_id).where(Appointment.id == appointment_id).scalar_subquery(),
+            Application.candidate_id == candidate_id,
+        )
+        .with_for_update()
+    )
+    if application is None:
+        raise AppointmentRejected("Rendez-vous introuvable.", "APPOINTMENT_NOT_FOUND", 404)
+    # relu après le verrou : une autre demande a pu le changer entre-temps
+    appointment = db.get(Appointment, appointment_id, populate_existing=True)
+    if appointment.status not in ACTIVE_STATUSES or application.status != ApplicationStatus.entretien_planifie:
+        raise AppointmentRejected("Ce rendez-vous ne peut plus être modifié.")
+    if _aware(appointment.starts_at) <= datetime.now(timezone.utc):
+        raise AppointmentRejected("Ce rendez-vous a déjà commencé ou est passé.")
+    return application, appointment
+
+
+def _tell_interviewers(db: Session, application: Application, people: set[UUID], before: str, after: str | None,
+                       reason: str | None = None) -> None:
+    for user in db.scalars(select(User).where(User.id.in_(people))):
+        subject, body = interviewer_notice(reference=application.reference, name=user.full_name,
+                                           candidate=application.candidate.full_name, before=before, after=after,
+                                           reason=reason)
+        db.add(Notification(user_id=user.id, application_id=application.id, type=NotificationType.confirmation,
+                            subject=subject, body=body))
+
+
+def reschedule_appointment(db: Session, *, candidate_id: UUID, appointment_id: UUID, slot_id: int) -> Appointment:
+    """Déplace le rendez-vous sur un autre créneau libre (2 fois au maximum) ; l'appelant valide la transaction."""
+    application, appointment = _changeable(db, candidate_id, appointment_id)
+    if slot_id == appointment.slot_id:
+        raise AppointmentRejected("Choisissez un autre créneau que le rendez-vous actuel.")
+    # verrous toujours pris dans le même ordre : deux candidats qui échangent leurs créneaux ne se bloquent pas
+    slots = {slot.id: slot for slot in db.scalars(
+        select(AvailabilitySlot).where(AvailabilitySlot.id.in_((slot_id, appointment.slot_id)))
+        .order_by(AvailabilitySlot.id).with_for_update().execution_options(populate_existing=True))}
+    new = slots.get(slot_id)
+    if new is None or new.is_booked or _aware(new.starts_at) <= datetime.now(timezone.utc):
+        raise AppointmentRejected("Ce créneau n'est plus libre : choisissez-en un autre.", "SLOT_UNAVAILABLE")
+    try:
+        change_status(db, appointment, AppointmentStatus.reporte, CANDIDAT, user_id=candidate_id)
+    except TransitionError as exc:
+        raise AppointmentRejected(str(exc)) from exc
+
+    before = format_appointment(appointment.starts_at, appointment.location)
+    people = {appointment.interviewer_id, new.interviewer_id}
+    if appointment.slot_id in slots:
+        slots[appointment.slot_id].is_booked = False
+    new.is_booked = True
+    appointment.slot_id, appointment.interviewer_id = new.id, new.interviewer_id
+    appointment.starts_at, appointment.ends_at, appointment.location = new.starts_at, new.ends_at, new.location
+    record_candidate_activity(application)
+    after = format_appointment(new.starts_at, new.location)
+    subject, body = appointment_moved(reference=application.reference, name=application.candidate.full_name,
+                                      appointment=after)
+    db.add(Notification(user_id=candidate_id, application_id=application.id, type=NotificationType.confirmation,
+                        subject=subject, body=body))
+    _tell_interviewers(db, application, people, before, after)
+    db.flush()
+    return appointment
+
+
+def cancel_appointment(db: Session, *, candidate_id: UUID, appointment_id: UUID, reason: str | None = None) -> Appointment:
+    """Annule le rendez-vous, libère le créneau et remet le dossier à « Prête pour entretien »."""
+    application, appointment = _changeable(db, candidate_id, appointment_id)
+    reason = (reason or "").strip() or None
+    change_status(db, appointment, AppointmentStatus.annule, CANDIDAT, user_id=candidate_id, comment=reason)
+    appointment.cancel_reason = reason
+    slot = db.get(AvailabilitySlot, appointment.slot_id, with_for_update=True) if appointment.slot_id else None
+    if slot is not None:
+        slot.is_booked = False
+    change_status(db, application, ApplicationStatus.prete_entretien, CANDIDAT, user_id=candidate_id)
+    _tell_interviewers(db, application, {appointment.interviewer_id},
+                       format_appointment(appointment.starts_at, appointment.location), None, reason)
     db.flush()
     return appointment

@@ -211,11 +211,9 @@ Après la démo, republier le document de l'étape 10.
   question : vérifier la source.
 - **Parcours réel** : les tests automatiques utilisent un modèle simulé. L'ensemble vrai modèle, E5 et PostgreSQL
   n'a pas encore été joué en entier.
-- **ISB** : son site bloque la lecture automatique, donc ses formations manquent au catalogue.
 - **Conditions d'accès** : aucune n'est fournie. L'orientation ne peut pas dire si un profil convient tant qu'un
   responsable ne les a pas saisies.
-- **Pas encore disponible** : report ou annulation d'un rendez-vous, écran candidat pour les équivalences,
-  « mot de passe oublié ».
+- **Pas encore disponible** : écran candidat pour les équivalences, confirmation d'un rendez-vous par le responsable.
 - **Emails** : non envoyés tant que `SMTP_HOST` est vide dans `.env` ; les messages et relances restent visibles dans
   *Mon espace* ([détails](suivi-candidat.md)).
 - **Texte de consentement** : rédigé par l'équipe. TODO : le faire valider par l'établissement avant tout usage réel.
