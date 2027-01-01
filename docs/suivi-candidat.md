@@ -39,14 +39,13 @@ officiel ne doit contenir aucune information inventée.
 ## Où vont les messages
 
 - **Mon espace** : toujours.
-- **Email** : seulement si `SMTP_HOST` est rempli dans `.env` (variables `SMTP_*`). Avec Docker, le service `scheduler`
+- **Email** : seulement si `SMTP_HOST` est rempli dans `.env` (variables `SMTP_*`) **et si le candidat a confirmé son
+  adresse** ([compte-email.md](compte-email.md)). Avec Docker, le service `scheduler`
   envoie chaque minute et lance les relances toutes les heures. Sans Docker : `python -m scripts.suivi` (`--dry-run`
   pour voir le bilan sans rien faire).
 - Si le serveur d'email est en panne, l'envoi est retenté pendant 2 jours. Une adresse refusée passe en *Échec*.
 
 ## Limites
 
-- L'adresse email n'est pas vérifiée à l'inscription : **à faire avant un usage réel**, sinon un message peut partir
-  chez quelqu'un d'autre.
 - Messages en français seulement.
 - Les demandes d'équivalence n'envoient pas encore de message.

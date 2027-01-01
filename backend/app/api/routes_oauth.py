@@ -22,6 +22,7 @@ from app.core.oauth import PROVIDERS, OAuthError, OAuthIdentity, Provider, autho
     read_state
 from app.core.security import create_access_token
 from app.db.models import User, UserIdentity, UserRole, VisitorSession
+from app.services.mailer import email_enabled
 
 router = APIRouter(prefix="/auth/oauth", tags=["auth"])
 log = logging.getLogger("smartcampus.oauth")
@@ -84,6 +85,11 @@ def resolve_user(db, identity: OAuthIdentity) -> User:
         if user is not None and not identity.email_verified:
             # email non certifié par le fournisseur : rattacher permettrait de prendre le compte de quelqu'un
             raise LoginRefused("EMAIL_ALREADY_USED")
+        if user is not None and user.email_verified_at is None and user.password_hash and email_enabled():
+            # personne n'a prouvé que ce mot de passe vient du propriétaire de l'adresse : il pourrait avoir été posé
+            # d'avance par un tiers. Le propriétaire entre avec ce fournisseur, ou choisit un nouveau mot de passe.
+            user.password_hash = None
+            user.token_version += 1
         if user is None:
             user = User(email=identity.email, password_hash=None, role=UserRole.candidate,
                         full_name=(identity.full_name or identity.email.split("@")[0])[:150])
@@ -91,6 +97,8 @@ def resolve_user(db, identity: OAuthIdentity) -> User:
             db.flush()
         db.add(UserIdentity(user_id=user.id, provider=identity.provider, subject=identity.subject,
                             email=identity.email, last_login_at=now))
+    if identity.email_verified and identity.email == user.email and user.email_verified_at is None:
+        user.email_verified_at = now
     if not user.is_active:
         raise LoginRefused("ACCOUNT_DISABLED")
     return user
@@ -128,4 +136,4 @@ def callback(provider_name: str, request: Request, db: DbDep, code: str | None =
         return _to_frontend(error=refused.code)
     _attach_session(db, claims.get("sid"), user)
     db.commit()
-    return _to_frontend(token=create_access_token(str(user.id), user.role.value))
+    return _to_frontend(token=create_access_token(str(user.id), user.role.value, user.token_version))

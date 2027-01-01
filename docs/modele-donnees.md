@@ -39,6 +39,8 @@ classDiagram
       full_name
       role : UserRole
       is_active
+      email_verified_at (nullable)
+      token_version
       created_at
     }
     class UserRole {

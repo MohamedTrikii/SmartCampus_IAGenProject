@@ -27,12 +27,17 @@ def get_optional_user(db: DbDep, token: Annotated[str | None, Depends(oauth2_sch
         return None
     try:
         payload = decode_token(token)
+        if "typ" in payload:  # lien reçu par email ou retour OAuth : ce n'est pas un jeton de connexion
+            raise JWTError("mauvais type de jeton")
         user = db.get(User, uuid.UUID(payload["sub"]))
     except (JWTError, KeyError, ValueError):
         raise ApiError(status.HTTP_401_UNAUTHORIZED, "Jeton invalide ou expiré", "INVALID_TOKEN",
                        headers={"WWW-Authenticate": "Bearer"})
     if user is None or not user.is_active:
         raise ApiError(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable ou désactivé", "INVALID_TOKEN",
+                       headers={"WWW-Authenticate": "Bearer"})
+    if payload.get("ver", 0) != user.token_version:
+        raise ApiError(status.HTTP_401_UNAUTHORIZED, "Mot de passe modifié : reconnectez-vous", "INVALID_TOKEN",
                        headers={"WWW-Authenticate": "Bearer"})
     return user
 

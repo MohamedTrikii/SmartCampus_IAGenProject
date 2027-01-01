@@ -55,6 +55,9 @@ export default function ConnexionPage() {
           {loading ? "Connexion…" : "Se connecter"}
         </button>
       </form>
+      <p>
+        <Link href="/mot-de-passe">Mot de passe oublié ?</Link>
+      </p>
       <p className="muted">
         Pas encore de compte ? <Link href={`/inscription${query}`}>Créer un compte</Link>
       </p>

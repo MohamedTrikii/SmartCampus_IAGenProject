@@ -1,6 +1,6 @@
 """Backend des tests de parcours (SA-101), lancé par frontend/playwright.config.ts.
 
-C'est la vraie application : seuls le LLM et le modèle d'embedding sont simulés (réponses déterministes, aucun accès
+C'est la vraie application : seuls le LLM, le modèle d'embedding et le serveur d'email sont simulés (réponses déterministes, aucun accès
 réseau). Données : catalogue fictif de tests/fixtures, base vidée à chaque lancement.
 
 Base : E2E_DATABASE_URL (PostgreSQL + pgvector, nom terminé par « _e2e », comme dans la CI), sinon SQLite. Avec
@@ -40,6 +40,8 @@ os.environ.update(
     RAG_PRESEARCH="true",
     RAG_INDEX_ON_UPLOAD="true",
     STT_PROVIDER="local",
+    SMTP_HOST="smtp.simule.test",
+    SMTP_FROM="no-reply@exemple.tn",
     RAG_MIN_SCORE="0.25",  # réglé pour les embeddings simulés ci-dessous, pas pour E5
 )
 
@@ -55,7 +57,7 @@ from app.db.models import Base, OfficialDocument, RagChunk  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.llm.client import LLMClient, LLMResult, get_llm  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import document_indexing, semantic_search  # noqa: E402
+from app.services import document_indexing, mailer, semantic_search  # noqa: E402
 from app.services.speech import Transcription, get_transcriber  # noqa: E402
 from scripts.seed import seed  # noqa: E402
 
@@ -92,6 +94,18 @@ class SimulatedTranscriber:
         return Transcription("je cherche une licence en informatique", "fr")
 
 
+class SimulatedMailServer:
+    """Garde les emails au lieu de les envoyer ; lus par les tests sur GET /test/emails."""
+
+    sent: list[dict] = []
+
+    def send_message(self, message):
+        self.sent.append({"to": message["To"], "subject": message["Subject"], "body": message.get_content()})
+
+    def quit(self):
+        pass
+
+
 def sqlite_candidates(self, vector, _ignored_sites):
     """Équivalent de `candidate_statement` sans pgvector : documents publiés, seuil et tri par similarité."""
     rows = self.db.execute(
@@ -126,5 +140,7 @@ if __name__ == "__main__":
     semantic_search._load_embedding_model = document_indexing._load_embedding_model = lambda _name: embedder
     app.dependency_overrides[get_llm] = lambda: SimulatedLLM("fake")
     app.dependency_overrides[get_transcriber] = SimulatedTranscriber
+    mailer._connect = SimulatedMailServer
+    app.add_api_route("/test/emails", lambda: SimulatedMailServer.sent)
     print(f"Backend de test ({engine.dialect.name}) prêt", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("E2E_BACKEND_PORT", "8100")), log_level="warning")

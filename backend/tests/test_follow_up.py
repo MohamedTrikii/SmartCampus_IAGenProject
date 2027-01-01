@@ -205,7 +205,9 @@ def add_notification(db, user, **values):
 
 
 @pytest.fixture()
-def smtp(monkeypatch):
+def smtp(monkeypatch, db, candidate):
+    candidate.email_verified_at = NOW  # seules les adresses confirmées reçoivent des emails (SA-84)
+    db.commit()
     monkeypatch.setattr(settings, "smtp_host", "smtp.test")
     monkeypatch.setattr(settings, "smtp_from", "SmartCampus <no-reply@test.tn>")
     server = FakeServer()

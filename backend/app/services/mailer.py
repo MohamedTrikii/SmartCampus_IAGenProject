@@ -37,14 +37,26 @@ def _connect() -> smtplib.SMTP:
     return server
 
 
-def _message(notification: Notification, email: str) -> EmailMessage:
+def _message(subject: str, body: str, email: str) -> EmailMessage:
     message = EmailMessage()
     message["From"] = settings.smtp_from or settings.smtp_user
     message["To"] = email
-    message["Subject"] = notification.subject
+    message["Subject"] = subject
     message["Auto-Submitted"] = "auto-generated"  # évite les réponses automatiques d'absence
-    message.set_content(notification.body)
+    message.set_content(body)
     return message
+
+
+def send_now(email: str, subject: str, body: str) -> None:
+    """Un seul email, tout de suite (liens de compte, app/services/account_emails.py)."""
+    server = _connect()
+    try:
+        server.send_message(_message(subject, body, email))
+    finally:
+        try:
+            server.quit()
+        except (OSError, smtplib.SMTPException):
+            pass
 
 
 def send_pending(db: Session, *, now: datetime | None = None, limit: int = 50) -> tuple[int, int]:
@@ -52,9 +64,11 @@ def send_pending(db: Session, *, now: datetime | None = None, limit: int = 50) -
     if not email_enabled():
         return 0, 0
     now = now or datetime.now(timezone.utc)
-    query = (select(Notification).where(Notification.status == NotificationStatus.a_envoyer,
-                                        Notification.channel == "email", Notification.scheduled_for <= now)
-             .order_by(Notification.id).limit(1).with_for_update(skip_locked=True))
+    # adresse non confirmée : le message reste dans « Mon espace », il partirait peut-être chez quelqu'un d'autre
+    query = (select(Notification).join(User, User.id == Notification.user_id)
+             .where(Notification.status == NotificationStatus.a_envoyer, Notification.channel == "email",
+                    Notification.scheduled_for <= now, User.email_verified_at.is_not(None))
+             .order_by(Notification.id).limit(1).with_for_update(skip_locked=True, of=Notification))
     sent = failed = 0
     server = None
     try:
@@ -68,7 +82,7 @@ def send_pending(db: Session, *, now: datetime | None = None, limit: int = 50) -
             else:
                 server = server or _connect()
                 try:
-                    server.send_message(_message(notification, user.email))
+                    server.send_message(_message(notification.subject, notification.body, user.email))
                     notification.status, notification.sent_at = NotificationStatus.envoyee, now
                     sent += 1
                 except (smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError, ValueError) as exc:
