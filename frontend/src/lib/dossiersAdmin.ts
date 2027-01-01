@@ -35,6 +35,15 @@ export type ApplicationItem = {
   created_at: string;
 };
 
+export type ApplicationAttachmentItem = {
+  id: number;
+  doc_type: string;
+  original_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  uploaded_at: string;
+};
+
 export type EquivalenceCourseItem = {
   id: number;
   name: string;
@@ -179,6 +188,12 @@ export const fetchApplications = (filters?: {
 
 export const fetchApplicationHistory = (reference: string) =>
   api.get<StatusHistoryItem[]>(`/applications/${encodeURIComponent(reference)}/history`);
+
+export const fetchApplicationAttachments = (reference: string) =>
+  api.get<ApplicationAttachmentItem[]>(`/applications/${encodeURIComponent(reference)}/attachments`);
+
+export const downloadApplicationAttachmentFile = (reference: string, attachmentId: number) =>
+  api.file(`/applications/${encodeURIComponent(reference)}/attachments/${attachmentId}`);
 
 export const changeApplicationStatus = (reference: string, status: string, comment?: string) =>
   api.post<ApplicationItem>(`/applications/${encodeURIComponent(reference)}/status`, {

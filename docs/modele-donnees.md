@@ -18,6 +18,8 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0009` | matières d'équivalence et texte extrait des pièces |
 | `0010` | matières officielles des programmes (`program_courses`) et rapports de pré-analyse d'équivalence (`equivalence_reports`) |
 | `0011` | sessions d'entretien interactif (`interview_sessions`) et rapports de compétences (`competency_reports`) |
+| `0012` | suivi de l'indexation des documents officiels |
+| `0013` | brouillon de préinscription : consentement à la sauvegarde et informations académiques du dossier |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
@@ -179,6 +181,8 @@ classDiagram
       reference : PRE-AAAA-xxxxxx
       status : ApplicationStatus
       consent_given_at
+      draft_consent_given_at
+      academic_data : JSON
       submitted_at
       last_candidate_activity_at
       reminder_count

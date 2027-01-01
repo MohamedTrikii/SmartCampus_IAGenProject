@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
+from app.api.routes_applications import APPLICATION_CONSENT_VERSION
 from app.db.models import User
 from app.db.models_workflow import CandidateProfile
 from conftest import login, register
@@ -20,7 +21,7 @@ def _draft(client, email):
 
 
 def _submit(client, headers, reference, **extra):
-    body = {"consent": True, "consent_text_version": "test-v1", **extra}
+    body = {"consent": True, "consent_text_version": APPLICATION_CONSENT_VERSION, **extra}
     return client.post(f"/api/v1/applications/{reference}/submit", json=body, headers=headers)
 
 
@@ -63,7 +64,7 @@ def test_nothing_is_saved_without_consent_or_when_rejected(client, db):
     headers, reference = _draft(client, "sa89-refus@test.tn")
     refused = client.post(
         f"/api/v1/applications/{reference}/submit",
-        json={"consent": False, "consent_text_version": "test-v1", "academic": ACADEMIC},
+        json={"consent": False, "consent_text_version": APPLICATION_CONSENT_VERSION, "academic": ACADEMIC},
         headers=headers,
     )
     assert refused.status_code == 422
@@ -71,6 +72,24 @@ def test_nothing_is_saved_without_consent_or_when_rejected(client, db):
     empty = client.post("/api/v1/applications", json={}, headers=headers).json()["reference"]
     assert _submit(client, headers, empty, academic=ACADEMIC).status_code == 409  # pas de formation choisie
     assert _profile(db, "sa89-refus@test.tn") is None
+
+
+def test_submitted_academic_info_is_kept_in_the_application(client):
+    headers, reference = _draft(client, "sa89-academic-copy@test.tn")
+    assert _submit(client, headers, reference, academic=ACADEMIC).status_code == 200
+    kept = client.get(f"/api/v1/applications/{reference}/draft", headers=headers).json()["academic"]
+    assert kept["current_level"] == ACADEMIC["current_level"]
+
+
+def test_submission_rejects_an_unrecognized_consent_version(client):
+    headers, reference = _draft(client, "sa89-consent-version@test.tn")
+    response = client.post(
+        f"/api/v1/applications/{reference}/submit",
+        json={"consent": True, "consent_text_version": "unknown-version", "academic": ACADEMIC},
+        headers=headers,
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "CONSENT_VERSION_INVALID"
 
 
 @pytest.mark.parametrize("bad", [{"bac_average": "20.5"}, {"bac_average": "-1"}, {"bac_year": 1800}, {"current_level": "  "}])
