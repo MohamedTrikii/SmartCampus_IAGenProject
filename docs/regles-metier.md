@@ -66,7 +66,21 @@ Demander la section et la moyenne du bac avant toute orientation :
   règles de son établissement, et ne peut pas créer de règle générale.
 - **Désactiver plutôt que supprimer** : `PUT /rules/{id}` avec `"is_active": false` garde la trace de la règle.
 
-## 4. Suite prévue
+## 4. Règles proposées d'après les sites officiels (SA-87)
+
+La synchronisation lit déjà les sections du bac acceptées sur les pages de formation. L'écran
+`/gestion/regles` (ou `GET /rules/proposals`) les présente au responsable avec la phrase de la page :
+
+- **Valider et publier** enregistre la règle active : l'orientation l'applique aussitôt ;
+- **Écarter** enregistre la règle inactive : la décision est gardée et la proposition ne revient pas, sauf si la page change ;
+- si la règle enregistrée et la page ne disent pas la même chose, l'écart est affiché ; rien n'est remplacé tout seul ;
+- une règle active plus large (niveau, établissement) sur le même champ l'emporte : pas de proposition.
+
+Rien n'est publié automatiquement, et une fiche sans `source_url` ne donne aucune proposition. Les conditions de
+diplôme (« préparatoire MP/PC/PT ou licence en… ») ne sont pas traduites : aucun champ du profil ne les décrit. Ces
+formations restent « conditions non renseignées ».
+
+## 5. Suite prévue
 
 L'agent d'orientation (SA-66) appellera `POST /orientation/evaluate` comme un outil, avec le profil construit
 au fil de la conversation (`conversations.memory`). En attendant, les règles sont injectées dans le prompt du

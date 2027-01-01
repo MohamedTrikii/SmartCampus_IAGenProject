@@ -32,6 +32,7 @@ export const PAGES: readonly PageInfo[] = [
   { href: "/gestion", label: "Gestion", audience: ROLE_GROUPS.staff, area: "gestion", ready: true, inMenu: true },
   { href: "/gestion/documents", label: "Documents officiels", audience: ROLE_GROUPS.documents, area: "gestion", ticket: "SA-93, SA-94", owner: "Skandar Soussi", ready: true, inMenu: false },
   { href: "/gestion/catalogue", label: "Catalogue et tarifs", audience: ROLE_GROUPS.catalogue, area: "gestion", ticket: "SA-96", owner: "Ibrahim Ben Abdallah", ready: true, inMenu: false },
+  { href: "/gestion/regles", label: "Règles d'orientation", audience: ROLE_GROUPS.catalogue, area: "gestion", ticket: "SA-87", owner: "Mohamed TRIKI", ready: true, inMenu: false },
   { href: "/gestion/dossiers", label: "Dossiers des candidats", audience: ROLE_GROUPS.dossiers, area: "gestion", ticket: "SA-97", owner: "Ibrahim Ben Abdallah", ready: true, inMenu: false },
 ];
 
