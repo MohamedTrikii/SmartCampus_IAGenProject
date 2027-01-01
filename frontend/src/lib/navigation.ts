@@ -28,6 +28,7 @@ export const PAGES: readonly PageInfo[] = [
   { href: "/preinscription", label: "Préinscription", audience: ROLE_GROUPS.candidate, area: "candidat", ticket: "SA-89", owner: "Yassine Koubaa", ready: true, inMenu: true },
   { href: "/rendez-vous", label: "Rendez-vous", audience: ROLE_GROUPS.candidate, area: "candidat", ticket: "SA-90", owner: "Yassine Koubaa", ready: false, inMenu: true },
   { href: "/mon-espace", label: "Mon espace", audience: "signed-in", area: "candidat", ready: true, inMenu: false },
+  { href: "/qcm", label: "QCM", audience: ROLE_GROUPS.candidate, area: "candidat", ready: true, inMenu: true },
   { href: "/gestion", label: "Gestion", audience: ROLE_GROUPS.staff, area: "gestion", ready: true, inMenu: true },
   { href: "/gestion/documents", label: "Documents officiels", audience: ROLE_GROUPS.documents, area: "gestion", ticket: "SA-93, SA-94", owner: "Skandar Soussi", ready: true, inMenu: false },
   { href: "/gestion/catalogue", label: "Catalogue et tarifs", audience: ROLE_GROUPS.catalogue, area: "gestion", ticket: "SA-96", owner: "Ibrahim Ben Abdallah", ready: true, inMenu: false },
