@@ -56,6 +56,8 @@ Demander la section et la moyenne du bac avant toute orientation :
   `a_completer` et la question est ajoutée à `questions` (triées par priorité). Le chatbot reçoit la même
   consigne : poser une question à la fois au lieu de proposer une formation.
 - **Éligibilité** : une condition fausse donne `non_eligible`, avec le `message` de la règle comme raison.
+- **Aucune condition saisie** : `has_conditions` vaut `false`. L'interface et l'agent disent « conditions non
+  renseignées » et ne présentent jamais la formation comme accessible.
 - **Remises** : appliquées aux frais **officiels** (`is_official`) uniquement, avec le montant final arrondi au
   centime. Une remise dont la condition n'est pas remplie (ou pas encore connue) est seulement signalée dans
   `possible_discounts`. Les remises **ne se cumulent pas** : seule la plus forte s'applique.

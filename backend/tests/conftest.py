@@ -42,6 +42,16 @@ def _sqlite_begin(conn):
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Compteurs en mémoire : chaque test repart de zéro, comme avec une base neuve."""
+    from app.core.rate_limit import LIMITER
+
+    LIMITER.reset()
+    yield
+    LIMITER.reset()
+
+
 @pytest.fixture()
 def client():
     Base.metadata.create_all(engine)

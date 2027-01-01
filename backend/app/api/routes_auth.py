@@ -11,6 +11,7 @@ from app.api.deps import CurrentUser, DbDep, OptionalVisitor, require_roles
 from app.api.schemas import RegisterIn, RoleUpdateIn, SessionOut, TokenOut, UserOut
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.core.rate_limit import login_rate_limit, login_succeeded
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.models import User, UserRole, VisitorSession
 
@@ -64,12 +65,13 @@ def register(payload: RegisterIn, db: DbDep, session: OptionalVisitor):
     return user
 
 
-@router.post("/auth/login", response_model=TokenOut, tags=["auth"])
-def login(db: DbDep, form: Annotated[OAuth2PasswordRequestForm, Depends()]):
+@router.post("/auth/login", response_model=TokenOut, tags=["auth"], dependencies=[Depends(login_rate_limit)])
+def login(db: DbDep, request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()]):
     """Formulaire OAuth2 : `username` = email. Compatible avec le bouton Authorize de Swagger."""
     user = db.scalar(select(User).where(User.email == form.username.lower()))
     if user is None or not verify_password(form.password, user.password_hash) or not user.is_active:
         raise ApiError(status.HTTP_401_UNAUTHORIZED, "Email ou mot de passe incorrect", "INVALID_CREDENTIALS")
+    login_succeeded(request, form.username)
     return TokenOut(access_token=create_access_token(str(user.id), user.role.value))
 
 

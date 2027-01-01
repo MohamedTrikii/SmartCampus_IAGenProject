@@ -117,6 +117,7 @@ class ChatSourceOut(BaseModel):
     version: str | None = None
     page: int | None = None
     section: str | None = None
+    url: str | None = None  # page ou PDF du site officiel ; absent pour un PDF déposé par l'administration
 
 
 class ChatPendingActionOut(BaseModel):

@@ -37,8 +37,8 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
 
 ## Ce que le script ne fait pas
 
-- **Règles d'éligibilité** : jamais créées par le script. Sans règle, toutes les formations paraissent
-  « accessibles » dans l'orientation : un responsable académique doit saisir les vraies conditions (`/rules`).
+- **Règles d'éligibilité** : jamais créées par le script. Sans règle, l'orientation range toutes les
+  formations sous « conditions non renseignées » : un responsable académique doit saisir les vraies conditions (`/rules`).
 - **Décisions officielles** : aucune préinscription, aucun statut de dossier n'est créé. Pour réserver un
   créneau, le dossier du candidat doit être « prêt pour un entretien » (`prete_entretien`) : il y passe après le
   QCM, une fois la synthèse générée (`app/domain/workflow.py`). Le script ne force pas ce statut.
@@ -60,5 +60,5 @@ Démo SmartCampus AI
   Mots de passe           : ADMIN_PASSWORD et DEMO_CANDIDATE_PASSWORD du fichier .env
 
 À faire :
-  - Aucune règle d'éligibilité : toutes les formations paraîtront « accessibles » dans l'orientation. …
+  - Aucune règle d'éligibilité : toutes les formations seront « conditions non renseignées » dans l'orientation. …
 ```

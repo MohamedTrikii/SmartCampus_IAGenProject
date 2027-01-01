@@ -1,14 +1,15 @@
 """SA-100 : le chat consulte les documents officiels (pré-recherche et outil search_documents) et renvoie les
 sources réellement citées."""
 import json
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import select
 
 from app.agent.registry import ToolContext
 from app.agent.tools import REGISTRY, documents
-from app.api.routes_chat import cited_sources
-from app.db.models import Message
+from app.api.routes_chat import add_document_urls, cited_sources
+from app.db.models import Message, OfficialDocument
 from app.llm.client import LLMResult, ToolCall, get_llm
 from app.main import app
 from app.services.semantic_search import SearchPassage, SemanticSearchUnavailable
@@ -172,3 +173,21 @@ def test_disabled_tool_also_disables_the_presearch(search, presearch, monkeypatc
     monkeypatch.setattr(documents.settings, "agent_disabled_tools", ["search_documents"])
     assert documents.presearch_block(ToolContext(db=None), "Quels documents faut-il fournir ?") == ""
     assert search.queries == []
+
+
+def test_cited_source_links_to_the_official_site_only():
+    site = replace(_passage("c1"), url="https://iit.tn/inscriptions/")
+    local = replace(_passage("c2"), url="file:///documents/interne.pdf")
+    _, sources = cited_sources("Voir [1] et [2].", [(1, site), (2, local)])
+    assert [s.url for s in sources] == ["https://iit.tn/inscriptions/", None]
+
+
+def test_synchronised_pdf_gets_the_url_of_its_record(client, db):
+    synced = OfficialDocument(title="Règlement", doc_type="reglement", source_url="https://iit.tn/reglement.pdf")
+    uploaded = OfficialDocument(title="Note", doc_type="reglement")
+    db.add_all([synced, uploaded])
+    db.flush()
+    passages = [replace(_passage(f"c{d.id}"), document_id=str(d.id)) for d in (synced, uploaded)]
+    _, sources = cited_sources("[1] [2]", list(enumerate(passages, 1)))
+    add_document_urls(db, sources)
+    assert [s.url for s in sources] == ["https://iit.tn/reglement.pdf", None]

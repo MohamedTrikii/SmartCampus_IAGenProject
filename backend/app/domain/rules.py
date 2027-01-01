@@ -134,6 +134,7 @@ class ProgramResult:
     missing_fields: list[str] = field(default_factory=list)
     fees: list[FeeResult] = field(default_factory=list)
     possible_discounts: list[str] = field(default_factory=list)
+    has_conditions: bool = False  # False : aucune condition d'accès saisie, « eligible » ne prouve rien
 
 
 @dataclass
@@ -173,6 +174,7 @@ def evaluate(rules: Iterable[BusinessRule], profile: dict[str, Any], programs: I
 
         # 2. éligibilité
         for rule in (r for r in mine if r.kind == RuleKind.eligibility):
+            result.has_conditions = True
             holds = condition_holds(rule, profile)
             if holds is None:
                 result.missing_fields.append(rule.field)
