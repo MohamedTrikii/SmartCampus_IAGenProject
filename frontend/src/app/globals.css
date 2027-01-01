@@ -85,7 +85,17 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .cards { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .cards li { padding: 12px 14px; background: #eef1f7; border-radius: 10px; }
 .cards a { font-weight: 600; text-decoration: none; }
-@media (max-width: 760px) { .topbar { height: auto; flex-wrap: wrap; gap: 8px; padding: 10px 12px; } .main-nav { order: 3; flex-basis: 100%; margin-left: 0; overflow-x: auto; } }
+.menu-toggle { display: none; }
+@media (max-width: 760px) {
+  .topbar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 6px 12px; }
+  .brand { padding: 10px 0; }
+  .menu-toggle { display: block; min-height: 44px; padding: 0 16px; border: 1px solid #d1d5db; border-radius: 10px; background: var(--panel); color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+  .main-nav, .nav-actions { display: none; }
+  .topbar.open .main-nav, .topbar.open .nav-actions { display: flex; flex: none; flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 0; margin: 0; }
+  .topbar.open .nav-actions { border-top: 1px solid #e5e7eb; }
+  .topbar.open .main-nav a, .topbar.open .nav-actions a, .topbar.open .nav-actions button { padding: 11px 4px; line-height: 22px; text-align: start; }
+  .topbar.open .nav-actions a.btn { text-align: center; margin-bottom: 8px; }
+}
 
 /* --- orientation personnalisée (SA-87) --- */
 .auth-card.orientation { max-width: 860px; }

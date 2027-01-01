@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
     agent_disabled_tools: list[str] = []
 
+    # Limitation de débit, par minute (0 = désactivée) ; compteur en mémoire, par processus (app/core/rate_limit.py)
+    rate_limit_chat_per_minute: int = 20
+    rate_limit_login_per_minute: int = 10  # essais de mot de passe échoués, par adresse et par email
+
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82). Un fournisseur n'apparaît que si son

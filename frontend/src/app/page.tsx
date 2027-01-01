@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, ChatMessage, listConversations, listMessages, sendMessage } from "@/lib/api";
-import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceLabel } from "@/lib/answer";
+import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceHref, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
 import { ChatErrorInfo, MESSAGE_MAX_LENGTH, describeChatError } from "@/lib/chatErrors";
 import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
@@ -243,11 +243,20 @@ export default function ChatPage() {
             {m.content}
             {m.role === "assistant" && m.sources && m.sources.length > 0 && (
               <ol className="sources" aria-label="Sources officielles">
-                {m.sources.map((s) => (
-                  <li key={s.ref} value={s.ref}>
-                    {sourceLabel(s)}
-                  </li>
-                ))}
+                {m.sources.map((s) => {
+                  const href = sourceHref(s);
+                  return (
+                    <li key={s.ref} value={s.ref}>
+                      {href ? (
+                        <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${sourceLabel(s)} (nouvel onglet)`}>
+                          {sourceLabel(s)}
+                        </a>
+                      ) : (
+                        sourceLabel(s)
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
             )}
             {m.role === "assistant" && m.loginRequired && !user && !userLoading && conversationId && (

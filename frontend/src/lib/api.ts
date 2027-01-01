@@ -14,6 +14,8 @@ export type ChatSource = {
   version?: string | null;
   page?: number | null;
   section?: string | null;
+  /** page ou PDF du site officiel ; absent pour un PDF déposé par l'administration */
+  url?: string | null;
 };
 export type ChatReply = {
   conversation_id: string;

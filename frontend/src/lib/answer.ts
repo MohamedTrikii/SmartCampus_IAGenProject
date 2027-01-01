@@ -10,6 +10,13 @@ export function sourceLabel(source: ChatSource): string {
   return label;
 }
 
+/** Adresse officielle de la source (à la bonne page pour un PDF), ou null s'il n'y a rien à ouvrir. */
+export function sourceHref(source: ChatSource): string | null {
+  if (!source.url || !/^https?:\/\//i.test(source.url)) return null;
+  const isPdf = /\.pdf$/i.test(source.url);
+  return isPdf && source.page ? `${source.url}#page=${source.page}` : source.url;
+}
+
 /**
  * Le serveur ne garde ni les sources (SA-100) ni la démarche qui demandait un compte (SA-84) avec les messages :
  * en rouvrant une discussion, on reprend celles gardées sur cet appareil pour le même message (même rang, même

@@ -76,6 +76,12 @@ def test_new_answer_replaces_old_one(db, rules, conversation):
     assert result["formations"][0]["statut"] == "eligible"
 
 
+def test_program_without_rules_is_never_presented_as_eligible(db, client):
+    result = evaluate(db, bac_section="Lettres", program_codes=["IIT-PREPA"])
+    assert result["formations"][0]["statut"] == "conditions_non_renseignees"
+    assert "jamais" in result["consigne"]
+
+
 def test_non_eligible_program_keeps_the_official_reason(db, rules):
     result = evaluate(db, bac_section="Lettres", bac_average=13, level="prepa")
     assert result["formations"] == [{"code": "IIT-PREPA", "nom": result["formations"][0]["nom"],

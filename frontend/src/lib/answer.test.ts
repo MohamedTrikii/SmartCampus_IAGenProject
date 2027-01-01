@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "./api";
-import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceLabel } from "./answer";
+import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceHref, sourceLabel } from "./answer";
 
 const source = { ref: 1, document_id: "d1", titre: "Guide des inscriptions", version: "2026", page: 4, section: "Calendrier" };
 
@@ -12,6 +12,18 @@ describe("sourceLabel", () => {
   it("n'affiche que ce qui est connu", () => {
     expect(sourceLabel({ ref: 2, document_id: "d2", titre: "FAQ" })).toBe("FAQ");
     expect(sourceLabel({ ref: 3, document_id: "d3", titre: "Règlement", page: 0 })).toBe("Règlement — p. 0");
+  });
+});
+
+describe("sourceHref", () => {
+  it("ouvre la page du site, ou le PDF à la page citée", () => {
+    expect(sourceHref({ ...source, url: "https://iit.tn/inscriptions/" })).toBe("https://iit.tn/inscriptions/");
+    expect(sourceHref({ ...source, url: "https://iit.tn/guide.pdf" })).toBe("https://iit.tn/guide.pdf#page=4");
+  });
+
+  it("ne donne aucun lien sans adresse web", () => {
+    expect(sourceHref(source)).toBeNull();
+    expect(sourceHref({ ...source, url: "javascript:alert(1)" })).toBeNull();
   });
 });
 
