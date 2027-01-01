@@ -22,6 +22,12 @@ describe("describeChatError", () => {
     expect(refused.message).toContain(String(MESSAGE_MAX_LENGTH));
   });
 
+  it("propose de réessayer quand la limite de messages est atteinte", () => {
+    const info = describeChatError(new ApiError("Trop de requêtes", 429, "RATE_LIMITED"));
+    expect(info.retryable).toBe(true);
+    expect(info.message).toContain("attends une minute");
+  });
+
   it("demande de se reconnecter quand la session a changé", () => {
     const info = describeChatError(new ApiError("Cette session appartient à un compte", 401, "LOGIN_REQUIRED"));
     expect(info.retryable).toBe(false);

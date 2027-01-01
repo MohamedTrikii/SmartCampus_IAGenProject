@@ -45,7 +45,8 @@ from app.api.schemas import (
 )
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.db.models import Conversation, Message, MessageRole, Program, User, UserRole, VisitorSession
+from app.core.rate_limit import chat_rate_limit
+from app.db.models import Conversation, Message, MessageRole, OfficialDocument, Program, User, UserRole, VisitorSession
 from app.db.models_rules import RuleKind
 from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
@@ -202,6 +203,19 @@ def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: 
         raise _llm_down(db, exc)
 
 
+def _public_url(url: str | None) -> str | None:
+    """Seules les adresses web sont données au navigateur (jamais un chemin de fichier)."""
+    return url if url and url.lower().startswith(("https://", "http://")) else None
+
+
+def add_document_urls(db, sources: list[ChatSourceOut] | None) -> None:
+    """Un PDF synchronisé est relié à sa fiche par l'identifiant : son adresse officielle est sur la fiche."""
+    for source in sources or []:
+        if source.url is None and source.document_id.isdecimal():
+            document = db.get(OfficialDocument, int(source.document_id))
+            source.url = _public_url(document.source_url) if document else None
+
+
 def cited_sources(reply: str, consulted: list) -> tuple[str, list[ChatSourceOut] | None]:
     """Sources documentaires réellement citées [n] dans la réponse du chat (SA-100).
 
@@ -223,7 +237,8 @@ def cited_sources(reply: str, consulted: list) -> tuple[str, list[ChatSourceOut]
 
     cleaned = re.sub(r" ?\[(\d+)\]", check, reply).strip()
     sources = [ChatSourceOut(ref=ref, document_id=by_ref[ref].document_id, titre=by_ref[ref].title,
-                             version=by_ref[ref].version, page=by_ref[ref].page, section=by_ref[ref].section)
+                             version=by_ref[ref].version, page=by_ref[ref].page, section=by_ref[ref].section,
+                             url=_public_url(by_ref[ref].url))
                for ref in sorted(cited)]
     return cleaned, sources or None
 
@@ -235,6 +250,7 @@ def get_semantic_search(db: DbDep) -> SemanticSearchService:
 @router.post(
     "/ask",
     response_model=RagAskOut,
+    dependencies=[Depends(chat_rate_limit)],
     summary="Répondre à une question à partir des documents officiels",
     description=(
         "Recherche uniquement les documents validés accessibles aux candidats, "
@@ -301,7 +317,8 @@ def ask_with_rag(
                      has_reliable_answer=result.has_reliable_answer)
 
 
-@router.post("/messages", response_model=ChatOut, response_model_exclude_none=True)
+@router.post("/messages", response_model=ChatOut, response_model_exclude_none=True,
+             dependencies=[Depends(chat_rate_limit)])
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
     llm: Annotated[LLMClient, Depends(get_llm)],
@@ -339,6 +356,7 @@ def send_message(
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
     reply, sources = cited_sources(result.reply, context.sources)
+    add_document_urls(db, sources)
     pending_out = None
     if result.pending_action:
         # action en attente de l'accord du candidat : exécutée seulement s'il confirme au prochain message

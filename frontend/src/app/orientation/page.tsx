@@ -16,6 +16,7 @@ import {
   ProgramLevel,
   ProgramResult,
   STATUS_LABELS,
+  displayStatus,
   buildProfile,
   evaluateOrientation,
   FEES_NOTE,
@@ -224,6 +225,11 @@ export default function OrientationPage() {
           {groupByStatus(result.programs).map((group) => (
             <div key={group.status}>
               <h2>{STATUS_LABELS[group.status]} ({group.programs.length})</h2>
+              {group.status === "sans_condition" && (
+                <p className="muted">
+                  Nous ne pouvons pas dire si votre profil convient : vérifiez les conditions auprès de l&apos;établissement.
+                </p>
+              )}
               <ul className="program-results">
                 {group.programs.map((p) => <ProgramCard key={p.code} program={p} />)}
               </ul>
@@ -242,7 +248,7 @@ export default function OrientationPage() {
 
 function ProgramCard({ program }: { program: ProgramResult }) {
   return (
-    <li className={`program-result ${program.status}`}>
+    <li className={`program-result ${displayStatus(program)}`}>
       <div className="program-head">
         <strong>{program.name}</strong>
         <span className="muted">{program.institution} · {program.code}</span>

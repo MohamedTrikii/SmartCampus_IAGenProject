@@ -19,6 +19,9 @@ export function describeChatError(error: unknown): ChatErrorInfo {
       retryable: true,
     };
   }
+  if (error.status === 429) {
+    return { message: "Tu envoies beaucoup de messages : attends une minute, puis réessaie.", retryable: true };
+  }
   if (error.status === 422) {
     return {
       message: `Message refusé : il doit contenir entre 1 et ${MESSAGE_MAX_LENGTH} caractères.`,
