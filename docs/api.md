@@ -79,7 +79,7 @@ Navigation du navigateur (pas d'appel fetch, sauf la liste). Détails : [`connex
 ### Catalogue (SA-19)
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
-| GET | `/institutions` | 🌐 | IIT, ISB, ISA, 2I2S, NAU |
+| GET | `/institutions` | 🌐 | IIT, ISB, ISA, 2I2S, NAU ; `id` sert au dépôt d'un document |
 | GET | `/programs?institution=IIT&level=licence` | 🌐 | formations actives, filtres facultatifs (`level` : licence, prepa, ingenieur, master, autre) |
 | GET | `/programs/{code}` | 🌐 | détail : conditions d'accès, frais (`is_official`), débouchés, `source_url`, `data_source`, `last_synced_at` · 404 |
 | POST | `/programs` | 🔒 `admin`, `academic_iit`*, `academic_isb`* | création (saisie **manuelle**, verrouillée : `data_source=manual`) · 409 si code déjà utilisé |
@@ -159,9 +159,21 @@ propriétaire voit et soumet son dossier : un autre candidat reçoit 404.
 | POST | `/applications` | 🔒 `candidate` | `{"program_code"?}` (code du catalogue, ex. `IIT-LIC-INFO` ; ou `program_id`, pas les deux) → `201 {"id","reference" (PRE-AAAA-xxxxxx),"program_id","program_code","status":"brouillon"}` · 404 `PROGRAM_NOT_FOUND` (inconnue ou inactive) |
 | GET | `/applications` | 🔒 `candidate` | dossiers du candidat, plus récents d'abord |
 | GET | `/applications/{ref}` | 🔒 propriétaire | dossier · 404 `APPLICATION_NOT_FOUND` |
-| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version"}` → dossier `soumise` · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
+| POST | `/applications/{ref}/submit` | 🔒 propriétaire | `{"program_code"?, "consent": true, "consent_text_version", "academic"?}` → dossier `soumise` ; `academic` (`{"current_level"?,"bac_section"?,"bac_year"?,"bac_average"?}`, déclaratif) complète le profil du candidat, seulement avec le consentement · 422 sans consentement · 409 `APPLICATION_SUBMISSION_REJECTED` (pas de formation, statut incompatible) · 409 `APPLICATION_PROGRAM_LOCKED` (formation changée après soumission) |
 
 La décision (acceptée, refusée, inscrit) reste humaine : routes du responsable au Sprint 3.
+
+### Rendez-vous (SA-75, SA-100)
+Un candidat dont le dossier est `prete_entretien` choisit un créneau libre. La réservation passe le dossier en
+`entretien_planifie` par `workflow.py` et bloque le créneau. Les créneaux sont créés par les responsables
+d'entretien (`interviewer`, ou `admin` pour le compte d'un responsable). Le candidat ne voit pas qui fera l'entretien.
+
+| Méthode | Route | Accès | Corps / réponse |
+|---|---|---|---|
+| POST | `/availability-slots` | 🔒 `interviewer`, `admin` | `{"starts_at","ends_at","location"?,"interviewer_id"?}` : dates ISO 8601 **avec fuseau** (ex. `2027-01-05T09:00:00+01:00`, ramenées en UTC), `location` 200 caractères au plus (salle ou lien visio), `interviewer_id` réservé à l'admin (sinon le compte connecté) → `201 {"id","interviewer_id","starts_at","ends_at","location","is_booked"}` · 422 date sans fuseau · 400 `SLOT_INVALID` (fin avant le début, plus de 8 h) · 400 `SLOT_IN_PAST` · 403 (responsable pour un collègue) · 404 `INTERVIEWER_NOT_FOUND` (inconnu, inactif ou sans rôle d'entretien) · 409 `SLOT_OVERLAP` (chevauche un créneau du même responsable ; bout à bout accepté) |
+| GET | `/availability-slots?limit=50` | 🔒 connecté | créneaux libres et à venir, du plus proche au plus lointain : `[{"id","starts_at","ends_at","location"}]` · `limit` de 1 à 200 (422 sinon) |
+| GET | `/appointments` | 🔒 `candidate` | rendez-vous de tous ses dossiers, ordre chronologique : `[{"id","application_id","slot_id","starts_at","ends_at","location","status"}]` (`en_attente`, `confirme`, `reporte`, `annule`, `termine`) |
+| POST | `/appointments` | 🔒 `candidate` | `{"application_id","slot_id"}` → `201` rendez-vous `en_attente` · 400 `APPOINTMENT_BOOKING_REJECTED` (dossier introuvable ou d'un autre candidat, pas `prete_entretien`, rendez-vous déjà actif, créneau introuvable, réservé ou passé) |
 
 ### Documents officiels (SA-41, SA-42)
 PDF officiels (règlements, calendriers, brochures) qui alimentent le corpus RAG. Fichiers rangés dans
@@ -172,10 +184,12 @@ SA-48 : robots.txt respecté, 10 Mio maximum, empreinte SHA-256 pour détecter u
 | Méthode | Route | Accès | Corps / réponse |
 |---|---|---|---|
 | POST | `/rag/documents` | 🔒 `admin` | multipart `file` (PDF, 10 Mio max), `title`, `doc_type` (brochure, reglement, faq, procedure), `institution_id`? → `201 {"id"}` · 400 `INVALID_DOCUMENT` · 413 `DOCUMENT_TOO_LARGE` |
-| GET | `/rag/documents?limit=20&offset=0&is_validated=false` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated"}]`, plus récents d'abord ; `is_validated` facultatif (`false` = en attente de publication) |
+| GET | `/rag/documents?limit=20&offset=0&is_validated=false` | 🔒 `admin` | `[{"id","title","doc_type","institution_id","source_url","is_validated","http_status","created_at","last_fetched_at","last_changed_at","has_file","indexing"}]`, plus récents d'abord ; `indexing` `{state, chunks, searchable, indexed_at}`, `state` : `a_jour`, `jamais_indexe`, `modifie_depuis_indexation`, `autre_modele`, `source_inaccessible` ; `is_validated` facultatif (`false` = en attente de publication) |
 | GET | `/rag/documents/{id}` | 🔒 `admin` | fiche · 404 `DOCUMENT_NOT_FOUND` |
+| GET | `/rag/documents/{id}/file` | 🔒 `admin` | le PDF gardé sur le serveur (`has_file`), pour le vérifier avant de publier · 404 `DOCUMENT_NOT_FOUND` |
 | POST | `/rag/documents/{id}/publish` | 🔒 `admin` | publie le document : ses passages deviennent consultables par le chat (RAG) → fiche avec `is_validated: true` · 404 `DOCUMENT_NOT_FOUND` |
 | POST | `/rag/documents/{id}/unpublish` | 🔒 `admin` | retire le document : le chat ne le consulte plus → fiche avec `is_validated: false` · 404 |
+| GET | `/rag/status` | 🔒 `admin` | état de la base vectorielle (SA-94), lecture seule : `corpus`, `embedding_model` ; `chunks` `{total, searchable, other_model, orphan}` (`searchable` = consultables par le chat, mêmes règles que la recherche ; `other_model` = autre modèle d'embedding, à réindexer ; `orphan` = sans document) ; `documents` `{total, published, indexed, unreachable}` ; `last_indexed_at`, `last_document_change_at` ; `to_index` `{total, items: [{id, title, reason}]}` : documents publiés `jamais_indexe` ou `modifie_depuis_indexation` (50 au plus) |
 
 ### Règles métier (SA-83)
 Les responsables définissent les règles en base (`business_rules`), sans toucher au code. Détails et exemples :
@@ -237,7 +251,7 @@ ouverte exige au moins un critère, et la somme de leurs points doit égaler le 
 | `POST /applications/{ref}/status` | Traitement de la préinscription par le responsable (machine à états) |
 | `POST /applications/{ref}/attachments` | Pièces justificatives |
 | `POST /quizzes`, `POST /quizzes/{id}/answers` | QCM personnalisé |
-| `GET/POST /availability-slots`, `POST /appointments`, `PATCH /appointments/{id}` | Rendez-vous |
+| `PATCH /appointments/{id}` | Rendez-vous (report, annulation) |
 | `POST /interviews/{id}/decision` | Entretien et décision |
 | `GET /notifications` | Notifications et relances |
 | `GET /dashboard/stats` | Dashboard direction |

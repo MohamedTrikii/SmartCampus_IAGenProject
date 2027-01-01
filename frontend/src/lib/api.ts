@@ -92,9 +92,11 @@ export const auth = {
   clear: () => window.localStorage.removeItem(TOKEN_KEY),
 };
 
-async function request<T>(path: string, init: RequestInit = {}, withAuth = false): Promise<T> {
+async function send(path: string, init: RequestInit, withAuth: boolean): Promise<Response> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
-  if (init.body && !(init.body instanceof URLSearchParams)) headers["Content-Type"] = "application/json";
+  // formulaires : le navigateur écrit lui-même le type (et la séparation des champs pour un fichier)
+  const isForm = init.body instanceof URLSearchParams || init.body instanceof FormData;
+  if (init.body && !isForm) headers["Content-Type"] = "application/json";
   const token = auth.getToken();
   if (withAuth && token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -109,6 +111,11 @@ async function request<T>(path: string, init: RequestInit = {}, withAuth = false
     if (res.status === 401 && (body.code === "INVALID_TOKEN" || body.code === "NOT_AUTHENTICATED")) auth.clear();
     throw new ApiError(formatError(body, res.status), res.status, body.code);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, withAuth = false): Promise<T> {
+  const res = await send(path, init, withAuth);
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -124,6 +131,10 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }, true),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }, true),
   delete: <T = void>(path: string) => request<T>(path, { method: "DELETE" }, true),
+  /** Envoi d'un fichier (multipart). */
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: "POST", body: form }, true),
+  /** Fichier protégé par le jeton : un simple lien ne l'enverrait pas. */
+  file: async (path: string) => (await send(path, {}, true)).blob(),
 };
 
 // --- session visiteur ----------------------------------------------------------
