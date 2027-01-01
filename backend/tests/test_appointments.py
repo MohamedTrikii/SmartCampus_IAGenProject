@@ -367,3 +367,170 @@ def test_appointments_list_is_for_candidates_only(client):
 
     assert client.get("/api/v1/appointments").status_code == 401
     assert client.get("/api/v1/appointments", headers=login(client, *ADMIN)).status_code == 403
+
+
+# --- création des créneaux par les responsables d'entretien (SA-100) ---
+
+TUNIS = timezone(timedelta(hours=1))
+INTERVIEWER = ("sa100-interviewer@test.tn", "motdepasse1")
+
+
+def _staff(db, email, role, password="motdepasse1"):
+    user = User(
+        email=email,
+        password_hash=hash_password(password),
+        full_name="Responsable Test",
+        role=role,
+    )
+    db.add(user)
+    db.flush()
+    return user
+
+
+def _tomorrow(hour, minute=0):
+    day = (datetime.now(TUNIS) + timedelta(days=1)).date()
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=TUNIS)
+
+
+def test_create_slot_stores_utc_and_trims_location(db):
+    from app.services.appointments import create_slot
+
+    interviewer = _staff(db, "sa100-slot-utc@test.tn", UserRole.interviewer)
+    slot = create_slot(
+        db,
+        interviewer_id=interviewer.id,
+        starts_at=_tomorrow(9),
+        ends_at=_tomorrow(9, 30),
+        location="  Salle B12  ",
+    )
+
+    assert slot.id is not None and slot.is_booked is False
+    assert slot.starts_at == _tomorrow(9) and slot.starts_at.utcoffset() == timedelta(0)
+    assert slot.starts_at.hour == 8  # 9 h à Tunis = 8 h UTC
+    assert slot.location == "Salle B12"
+    assert create_slot(
+        db, interviewer_id=interviewer.id, starts_at=_tomorrow(10), ends_at=_tomorrow(10, 30), location="   "
+    ).location is None
+
+
+@pytest.mark.parametrize(
+    ("starts", "ends", "code"),
+    [
+        (lambda: _tomorrow(9).replace(tzinfo=None), lambda: _tomorrow(10).replace(tzinfo=None), "SLOT_INVALID"),
+        (lambda: _tomorrow(10), lambda: _tomorrow(10), "SLOT_INVALID"),
+        (lambda: _tomorrow(10), lambda: _tomorrow(9), "SLOT_INVALID"),
+        (lambda: _tomorrow(8), lambda: _tomorrow(8) + timedelta(hours=8, minutes=1), "SLOT_INVALID"),
+        (lambda: datetime.now(TUNIS) - timedelta(hours=1), lambda: datetime.now(TUNIS), "SLOT_IN_PAST"),
+    ],
+)
+def test_create_slot_rejects_invalid_times(db, starts, ends, code):
+    from app.services.appointments import SlotRejected, create_slot
+
+    interviewer = _staff(db, f"sa100-invalid-{code.lower()}@test.tn", UserRole.interviewer)
+    with pytest.raises(SlotRejected) as rejected:
+        create_slot(db, interviewer_id=interviewer.id, starts_at=starts(), ends_at=ends())
+    assert rejected.value.code == code
+    assert rejected.value.status_code == 400
+
+
+def test_create_slot_rejects_overlap_of_same_interviewer_only(db):
+    from app.services.appointments import SlotRejected, create_slot
+
+    first = _staff(db, "sa100-overlap-a@test.tn", UserRole.interviewer)
+    second = _staff(db, "sa100-overlap-b@test.tn", UserRole.interviewer)
+    existing = create_slot(db, interviewer_id=first.id, starts_at=_tomorrow(9), ends_at=_tomorrow(10))
+
+    with pytest.raises(SlotRejected) as rejected:
+        create_slot(db, interviewer_id=first.id, starts_at=_tomorrow(9, 30), ends_at=_tomorrow(10, 30))
+    assert (rejected.value.code, rejected.value.status_code) == ("SLOT_OVERLAP", 409)
+    assert f"n°{existing.id}" in str(rejected.value)
+
+    # bout à bout : accepté ; même heure pour un autre responsable : accepté
+    create_slot(db, interviewer_id=first.id, starts_at=_tomorrow(10), ends_at=_tomorrow(10, 30))
+    create_slot(db, interviewer_id=second.id, starts_at=_tomorrow(9), ends_at=_tomorrow(10))
+
+
+def test_create_slot_requires_an_active_interviewer(db, candidate):
+    from uuid import uuid4
+
+    from app.services.appointments import SlotRejected, create_slot
+
+    inactive = _staff(db, "sa100-inactive@test.tn", UserRole.interviewer)
+    inactive.is_active = False
+    db.flush()
+    for interviewer_id in (uuid4(), candidate.id, inactive.id):
+        with pytest.raises(SlotRejected) as rejected:
+            create_slot(db, interviewer_id=interviewer_id, starts_at=_tomorrow(9), ends_at=_tomorrow(10))
+        assert (rejected.value.code, rejected.value.status_code) == ("INTERVIEWER_NOT_FOUND", 404)
+
+
+def test_interviewer_creates_own_slot_via_api_and_candidates_see_it(client, db):
+    from conftest import login
+
+    interviewer = _staff(db, INTERVIEWER[0], UserRole.interviewer)
+    db.commit()
+    headers = login(client, *INTERVIEWER)
+
+    response = client.post(
+        "/api/v1/availability-slots",
+        json={
+            "starts_at": _tomorrow(9).isoformat(),
+            "ends_at": _tomorrow(9, 30).isoformat(),
+            "location": "Salle B12",
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["interviewer_id"] == str(interviewer.id)
+    assert body["is_booked"] is False and body["location"] == "Salle B12"
+
+    candidate_headers, _ = _create_candidate_application(client, db, "sa100-sees-slot@test.tn")
+    listed = client.get("/api/v1/availability-slots", headers=candidate_headers).json()
+    mine = next(slot for slot in listed if slot["id"] == body["id"])
+    assert "interviewer_id" not in mine
+
+
+def test_slot_creation_permissions_via_api(client, db):
+    from conftest import ADMIN, login
+
+    other = _staff(db, "sa100-other-interviewer@test.tn", UserRole.interviewer)
+    _staff(db, INTERVIEWER[0], UserRole.interviewer)
+    db.commit()
+    slot = {"starts_at": _tomorrow(14).isoformat(), "ends_at": _tomorrow(14, 30).isoformat()}
+
+    assert client.post("/api/v1/availability-slots", json=slot).status_code == 401
+    candidate_headers, _ = _create_candidate_application(client, db, "sa100-cannot-create@test.tn")
+    assert client.post("/api/v1/availability-slots", json=slot, headers=candidate_headers).status_code == 403
+
+    # un responsable ne crée pas de créneau pour un collègue
+    interviewer_headers = login(client, *INTERVIEWER)
+    for_other = {**slot, "interviewer_id": str(other.id)}
+    refused = client.post("/api/v1/availability-slots", json=for_other, headers=interviewer_headers)
+    assert refused.status_code == 403
+
+    # l'admin, oui
+    created = client.post("/api/v1/availability-slots", json=for_other, headers=login(client, *ADMIN))
+    assert created.status_code == 201, created.text
+    assert created.json()["interviewer_id"] == str(other.id)
+
+
+def test_slot_creation_errors_via_api(client, db):
+    from conftest import login
+
+    _staff(db, INTERVIEWER[0], UserRole.interviewer)
+    db.commit()
+    headers = login(client, *INTERVIEWER)
+    slot = {"starts_at": _tomorrow(11).isoformat(), "ends_at": _tomorrow(11, 30).isoformat()}
+    assert client.post("/api/v1/availability-slots", json=slot, headers=headers).status_code == 201
+
+    overlap = client.post("/api/v1/availability-slots", json=slot, headers=headers)
+    assert overlap.status_code == 409 and overlap.json()["code"] == "SLOT_OVERLAP"
+
+    naive = {"starts_at": "2030-01-05T09:00:00", "ends_at": "2030-01-05T09:30:00"}
+    assert client.post("/api/v1/availability-slots", json=naive, headers=headers).status_code == 422
+
+    backwards = {"starts_at": _tomorrow(16).isoformat(), "ends_at": _tomorrow(15).isoformat()}
+    rejected = client.post("/api/v1/availability-slots", json=backwards, headers=headers)
+    assert rejected.status_code == 400 and rejected.json()["code"] == "SLOT_INVALID"
