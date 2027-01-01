@@ -174,6 +174,9 @@ class Application(Base):
     # consentement RGPD / données personnelles (exigé par le sujet)
     consent_given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    draft_consent_given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    draft_consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    academic_data: Mapped[dict | None] = mapped_column(JSON)
     # suivi agentique
     last_candidate_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reminder_count: Mapped[int] = mapped_column(Integer, default=0)
