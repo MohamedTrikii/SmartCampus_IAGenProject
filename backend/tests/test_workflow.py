@@ -105,6 +105,16 @@ def test_equivalence_refusal_requires_comment(db, equivalence):
         change_status(db, equivalence, E.refusee, RESPONSABLE)
 
 
+def test_application_refusal_requires_comment(db, application):
+    application.status = A.en_traitement
+    with pytest.raises(TransitionError, match="commentaire"):
+        change_status(db, application, A.refusee, RESPONSABLE)
+    with pytest.raises(TransitionError, match="commentaire"):
+        change_status(db, application, A.refusee, RESPONSABLE, comment="   ")
+    change_status(db, application, A.refusee, RESPONSABLE, comment="Dossier non conforme")
+    assert application.status == A.refusee
+
+
 def test_appointment_reschedule_limit(db, application):
     now = datetime.now(timezone.utc)
     appt = Appointment(application_id=application.id, interviewer_id=application.candidate_id,

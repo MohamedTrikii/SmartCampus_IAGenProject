@@ -315,6 +315,7 @@ def list_equivalences(
     db: DbDep,
     user: CurrentUser,
     status_filter: Annotated[EquivalenceStatus | None, Query(alias="status")] = None,
+    program_code: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
@@ -335,6 +336,8 @@ def list_equivalences(
         raise ApiError(status.HTTP_403_FORBIDDEN, "Droits insuffisants pour consulter les demandes", "FORBIDDEN")
     if status_filter is not None:
         query = query.where(EquivalenceRequest.status == status_filter)
+    if program_code:
+        query = query.where(EquivalenceRequest.target_program.has(code=program_code.strip().upper()))
     return db.scalars(
         query.order_by(EquivalenceRequest.created_at.desc()).offset(offset).limit(limit)
     ).all()
