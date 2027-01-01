@@ -8,6 +8,7 @@ Les passages calculés avec un autre modèle d'embedding restent consultables ma
 leurs vecteurs ne sont pas comparables à ceux des questions, il faut réindexer.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -62,13 +63,21 @@ def _published_chunk(metadata: dict) -> bool:
     return (status is None or status == "published") and not metadata.get("archived") and not metadata.get("deleted")
 
 
-def rag_status(db: Session) -> RagStatus:
-    status = RagStatus(corpus=settings.rag_corpus, embedding_model=settings.rag_embedding_model)
+@dataclass
+class DocumentIndex:
+    """État d'indexation d'un document : a_jour, jamais_indexe, modifie_depuis_indexation, autre_modele (à
+    réindexer) ou source_inaccessible (le chat ne le consulte plus)."""
 
-    documents = db.scalars(select(OfficialDocument).order_by(OfficialDocument.id)).all()
+    state: str = "jamais_indexe"
+    chunks: int = 0
+    searchable: int = 0
+    indexed_at: datetime | None = None
+
+
+def _chunks_with_documents(db: Session, documents: Sequence[OfficialDocument]):
+    """Passages du corpus : (document ou None, consultable par le chat, modèle d'embedding, date d'indexation)."""
     by_id = {str(document.id): document for document in documents}
     by_url = {document.source_url: document for document in documents if document.source_url}
-
     # colonnes légères seulement : jamais les embeddings
     rows = db.execute(
         select(
@@ -79,28 +88,72 @@ def rag_status(db: Session) -> RagStatus:
             RagChunk.created_at,
         ).where(RagChunk.corpus == settings.rag_corpus)
     ).all()
-
-    indexed_at: dict[int, datetime] = {}
     for document_id, metadata, length, model, created_at in rows:
         metadata = metadata or {}
+        document = by_id.get(document_id) or by_url.get(metadata.get("url"))
+        searchable = (
+            document is not None
+            and document.is_validated
+            and not _unreachable(document)
+            and (length or 0) >= settings.rag_min_chunk_chars
+            and _published_chunk(metadata)
+        )
+        yield document, searchable, model, created_at
+
+
+def _unreachable(document: OfficialDocument) -> bool:
+    return document.http_status is not None and document.http_status != 200
+
+
+def _changed_since(document: OfficialDocument, indexed_at: datetime) -> bool:
+    changed = _aware(document.last_changed_at)
+    return changed is not None and changed > indexed_at
+
+
+def document_indexes(db: Session, documents: Sequence[OfficialDocument]) -> dict[int, DocumentIndex]:
+    """État d'indexation de chaque document donné, avec les mêmes règles que `rag_status`."""
+    result = {document.id: DocumentIndex() for document in documents}
+    other_model: set[int] = set()
+    for document, searchable, model, created_at in _chunks_with_documents(db, documents):
+        if document is None:
+            continue
+        index = result[document.id]
+        index.chunks += 1
+        index.searchable += int(searchable)
+        index.indexed_at = _latest(index.indexed_at, created_at)
+        if model != settings.rag_embedding_model:
+            other_model.add(document.id)
+    for document in documents:
+        index = result[document.id]
+        if _unreachable(document):
+            index.state = "source_inaccessible"
+        elif index.indexed_at is None:
+            index.state = "jamais_indexe"
+        elif _changed_since(document, index.indexed_at):
+            index.state = "modifie_depuis_indexation"
+        elif document.id in other_model:
+            index.state = "autre_modele"
+        else:
+            index.state = "a_jour"
+    return result
+
+
+def rag_status(db: Session) -> RagStatus:
+    status = RagStatus(corpus=settings.rag_corpus, embedding_model=settings.rag_embedding_model)
+
+    documents = db.scalars(select(OfficialDocument).order_by(OfficialDocument.id)).all()
+
+    indexed_at: dict[int, datetime] = {}
+    for document, searchable, model, created_at in _chunks_with_documents(db, documents):
         status.chunks_total += 1
         status.last_indexed_at = _latest(status.last_indexed_at, created_at)
         if model != settings.rag_embedding_model:
             status.chunks_other_model += 1
-
-        document = by_id.get(document_id) or by_url.get(metadata.get("url"))
         if document is None:
             status.chunks_orphan += 1
             continue
         indexed_at[document.id] = _latest(indexed_at.get(document.id), created_at)
-
-        reachable = document.http_status is None or document.http_status == 200
-        if (
-            document.is_validated
-            and reachable
-            and (length or 0) >= settings.rag_min_chunk_chars
-            and _published_chunk(metadata)
-        ):
+        if searchable:
             status.chunks_searchable += 1
 
     to_index: list[DocumentToIndex] = []
@@ -109,7 +162,7 @@ def rag_status(db: Session) -> RagStatus:
         status.last_document_change_at = _latest(status.last_document_change_at, document.last_changed_at)
         if document.is_validated:
             status.documents_published += 1
-        if document.http_status is not None and document.http_status != 200:
+        if _unreachable(document):
             status.documents_unreachable += 1
 
         last_indexed = indexed_at.get(document.id)
@@ -119,7 +172,7 @@ def rag_status(db: Session) -> RagStatus:
             continue  # un document non publié n'a pas besoin d'être indexé tout de suite
         if last_indexed is None:
             to_index.append(DocumentToIndex(document.id, document.title, "jamais_indexe"))
-        elif (changed := _aware(document.last_changed_at)) is not None and changed > last_indexed:
+        elif _changed_since(document, last_indexed):
             to_index.append(DocumentToIndex(document.id, document.title, "modifie_depuis_indexation"))
 
     status.to_index_total = len(to_index)

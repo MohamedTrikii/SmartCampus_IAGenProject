@@ -1,11 +1,14 @@
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbDep, require_roles
 from app.api.schemas import (
+    DocumentIndexingOut,
     OfficialDocumentOut,
     RagChunksStatusOut,
     RagDocumentsStatusOut,
@@ -18,13 +21,34 @@ from app.core.errors import ApiError
 from app.db.models import OfficialDocument, UserRole
 from app.scraping.fetcher import MAX_DOCUMENT_BYTES
 from app.services.documents import save_official_document
-from app.services.rag_status import rag_status
+from app.services.rag_status import document_indexes, rag_status
 
 router = APIRouter(prefix="/rag/documents", tags=["Documents"])
 status_router = APIRouter(prefix="/rag", tags=["Documents"])
 log = logging.getLogger(__name__)
 
 MAX_PDF_SIZE = MAX_DOCUMENT_BYTES  # 10 Mio
+
+
+def _stored_file(document: OfficialDocument) -> Path | None:
+    """PDF du document, seulement s'il est bien rangé dans DOCUMENTS_DIR."""
+    if not document.file_path:
+        return None
+    path = Path(document.file_path).resolve()
+    if not path.is_relative_to(Path(settings.documents_dir).resolve()) or not path.is_file():
+        return None
+    return path
+
+
+def _out(db: DbDep, documents: Sequence[OfficialDocument]) -> list[OfficialDocumentOut]:
+    indexes = document_indexes(db, documents)
+    result = []
+    for document in documents:
+        item = OfficialDocumentOut.model_validate(document)
+        item.has_file = _stored_file(document) is not None
+        item.indexing = DocumentIndexingOut.model_validate(indexes[document.id])
+        result.append(item)
+    return result
 
 
 @router.post(
@@ -73,7 +97,7 @@ def list_documents(
     if is_validated is not None:
         statement = statement.where(OfficialDocument.is_validated.is_(is_validated))
     statement = statement.order_by(OfficialDocument.id.desc()).offset(offset).limit(limit)
-    return db.scalars(statement).all()
+    return _out(db, db.scalars(statement).all())
 
 
 @router.get(
@@ -86,10 +110,25 @@ def get_document(document_id: int, db: DbDep):
     if document is None:
         raise ApiError(404, "Document introuvable.", "DOCUMENT_NOT_FOUND")
 
-    return document
+    return _out(db, [document])[0]
 
 
-def _set_published(db: DbDep, document_id: int, published: bool, user_id) -> OfficialDocument:
+@router.get(
+    "/{document_id}/file",
+    response_class=FileResponse,
+    dependencies=[Depends(require_roles(UserRole.admin))],
+    summary="Lire le PDF, pour le vérifier avant de le publier",
+)
+def read_document_file(document_id: int, db: DbDep):
+    document = db.get(OfficialDocument, document_id)
+    path = _stored_file(document) if document is not None else None
+    if path is None:
+        raise ApiError(404, "Aucun fichier pour ce document.", "DOCUMENT_NOT_FOUND")
+    return FileResponse(path, media_type="application/pdf", filename=f"document-{document_id}.pdf",
+                        content_disposition_type="inline")
+
+
+def _set_published(db: DbDep, document_id: int, published: bool, user_id) -> OfficialDocumentOut:
     """Publication décidée par un responsable : seuls les documents validés alimentent le RAG
     (filtre is_validated de app/services/semantic_search.py). Appeler deux fois ne change rien."""
     document = db.get(OfficialDocument, document_id)
@@ -100,7 +139,7 @@ def _set_published(db: DbDep, document_id: int, published: bool, user_id) -> Off
         db.commit()
         db.refresh(document)
         log.info("document %s %s par l'utilisateur %s", document.id, "publié" if published else "retiré", user_id)
-    return document
+    return _out(db, [document])[0]
 
 
 @router.post(

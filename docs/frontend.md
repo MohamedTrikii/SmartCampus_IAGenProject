@@ -24,6 +24,7 @@ existent déjà : chaque responsable remplace la page d'attente par son écran, 
 | `/orientation` | SA-87 | Mohamed | tout le monde (`POST /orientation/evaluate` est public) |
 | `/preinscription` | SA-89 | Yassine | candidat |
 | `/rendez-vous` | SA-90 | Yassine | candidat |
+| `/qcm` | SA-79 | Mohamed | candidat |
 | `/mon-espace` | SA-84 | Mohamed | toute personne connectée |
 | `/gestion` | SA-100 | Mohamed | tout le personnel (liste des écrans permis par le rôle) |
 | `/gestion/documents` | SA-93, SA-94 | Skandar | admin (routes `/rag/documents`) |
