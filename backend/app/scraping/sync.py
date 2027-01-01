@@ -5,7 +5,8 @@ création / mise à jour / désactivation, avec un journal détaillé (`catalog_
 
 Règles :
 - une formation saisie à la main (data_source="manual", ex. via data/catalogue.json) n'est jamais écrasée ;
-- une formation n'est désactivée que si sa page répond 404/410 (jamais sur une simple erreur réseau) ;
+- une formation n'est désactivée que si sa page répond 404/410 (jamais sur une simple erreur réseau), ou si
+  cette page est l'accueil ou une page institutionnelle (fausse formation d'une ancienne synchronisation) ;
 - toutes les pages collectées sont gardées dans `official_documents` (corpus du RAG au sprint 2).
 """
 import logging
@@ -20,10 +21,11 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.routes_catalog import apply_program
 from app.api.schemas import ProgramIn
 from app.db.models import CatalogSyncRun, Institution, OfficialDocument, Program, RagChunk
-from app.scraping.extractor import ScrapedProgram, complete_with_llm, content_hash, extract_program, parse_page
+from app.scraping.extractor import ScrapedProgram, complete_with_llm, content_hash, extract_program, never_program, parse_page
 from app.scraping.fetcher import (
     MAX_DOCUMENT_BYTES,
     BytesGetter,
+    TECHNICAL_FILE,
     HttpGetter,
     SiteCrawler,
     make_bytes_getter,
@@ -349,12 +351,26 @@ def sync_site(
     for program in previous:
         if program.code in seen_codes or not program.source_url:
             continue
+        if never_program(site, program.source_url):
+            program.is_active = False
+            stats["deactivated"] += 1
+            changes.append({"code": program.code, "action": "desactivee", "url": program.source_url,
+                            "raison": "page institutionnelle, pas une formation"})
+            continue
         status = crawler.fetch(program.source_url).status
         if status in (404, 410):
             program.is_active = False
             program.last_synced_at = _now()
             stats["deactivated"] += 1
             changes.append({"code": program.code, "action": "desactivee", "url": program.source_url, "http": status})
+
+    # fichiers techniques enregistrés par une ancienne synchronisation : le chat ne doit pas les citer
+    for doc in db.scalars(select(OfficialDocument).where(
+            OfficialDocument.institution_id == inst.id, OfficialDocument.doc_type == "page_site",
+            OfficialDocument.is_validated.is_(True))):
+        if TECHNICAL_FILE.search(doc.source_url or ""):
+            doc.is_validated = False
+            changes.append({"code": doc.title, "action": "document_retire", "url": doc.source_url})
 
     if stats["pages"] == 0:
         errors.append(f"[{site.institution_code}] aucune page lisible ({site.base_url}) : site protégé contre "

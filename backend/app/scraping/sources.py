@@ -21,6 +21,8 @@ class SiteSource:
         "/actualite", "/actualites", "/news", "/blog", "/evenement", "/event", "/galerie",
         "/wp-content/", "?", "#", "mailto:", "tel:", "/en/", "/ar/",
     )
+    # pages institutionnelles qui citent des formations sans en être une (l'accueil du site est toujours exclu)
+    not_program_paths: tuple[str, ...] = ()
     max_pages: int = 150
     # False pour un site « vitrine » de groupe (NAU) : ses pages sont gardées pour le RAG, sans formations attendues
     expects_programs: bool = True
@@ -36,6 +38,7 @@ SITES: list[SiteSource] = [
             "prepa", "licence", "filieres-ingenieur", "genie", "mastere", "architecture",
             "reseaux", "big-data", "systemes", "logiciel",
         ),
+        not_program_paths=("/groupe-nau",),
     ),
     SiteSource(
         institution_code="ISB",

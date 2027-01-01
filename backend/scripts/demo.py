@@ -275,7 +275,8 @@ def prepare_demo(
                                "le script sans --dry-run (compte admin créé par scripts.seed).")
     if report.eligibility_rules == 0:
         report.warnings.append("Aucune règle d'éligibilité : toutes les formations seront « conditions non renseignées » dans "
-                               "l'orientation. Elles doivent être saisies par un responsable académique (/rules).")
+                               "l'orientation. Un responsable académique doit valider celles lues sur les sites "
+                               "(Gestion → Règles d'orientation).")
     if settings.demo_candidate_password == "Candidat123!" or settings.admin_password == "Admin123!":
         report.warnings.append("Mots de passe de démo par défaut : changez-les dans .env hors poste de développement.")
     return report

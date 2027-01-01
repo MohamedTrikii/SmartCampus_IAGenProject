@@ -212,6 +212,7 @@ Les responsables définissent les règles en base (`business_rules`), sans touch
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
 | GET | `/rules?kind=eligibility&institution=IIT&active_only=true` | 🔒 `admin`, `direction`, `academic_iit`, `academic_isb` | règles (filtres facultatifs) |
+| GET | `/rules/proposals` | 🔒 idem* | règles d'éligibilité proposées d'après les conditions lues sur les sites (lecture seule) : `proposals` `[{program_code, program_name, source_url, source_text, field, operator, value, message, name, replaces_rule_id, current_value}]`, à enregistrer par POST ou PUT `/rules` ; `manual` : formations dont les conditions ne se traduisent pas en règle |
 | POST | `/rules` | 🔒 idem* | `{"kind" (eligibility, discount, required_info), "name", "institution_code"?, "program_level"?, "program_code"?, "field", "operator"?, "value"?, "discount_percent"?, "fee_type"?, "question"?, "message"?, "priority"?, "is_active"?}` → `201 RuleOut` · 422 `INVALID_RULE` |
 | PUT | `/rules/{id}` | 🔒 idem* | remplace la règle · 404 `RULE_NOT_FOUND` |
 | DELETE | `/rules/{id}` | 🔒 idem* | → `204` |

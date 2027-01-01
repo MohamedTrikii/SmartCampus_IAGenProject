@@ -38,7 +38,7 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
 ## Ce que le script ne fait pas
 
 - **Règles d'éligibilité** : jamais créées par le script. Sans règle, l'orientation range toutes les
-  formations sous « conditions non renseignées » : un responsable académique doit saisir les vraies conditions (`/rules`).
+  formations sous « conditions non renseignées » : un responsable académique doit valider les conditions dans *Gestion → Règles d'orientation*.
 - **Décisions officielles** : aucune préinscription, aucun statut de dossier n'est créé. Pour réserver un
   créneau, le dossier du candidat doit être « prêt pour un entretien » (`prete_entretien`) : il y passe après le
   QCM, une fois la synthèse générée (`app/domain/workflow.py`). Le script ne force pas ce statut.

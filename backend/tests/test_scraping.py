@@ -346,3 +346,45 @@ def test_admin_sync_permissions_by_role(client, monkeypatch):
         assert client.post("/api/v1/admin/catalog/sync", headers=h).status_code == 403  # admin uniquement
     r = client.post("/api/v1/admin/catalog/sync", params={"site": "XYZ"}, headers=login(client, "admin@smartcampus.local", "Admin123!"))
     assert r.json()["code"] == "UNKNOWN_SITE"
+
+
+# ---------------------------------------------------------------- fausses formations (pages réelles du 2027-01-01)
+def test_real_home_and_group_pages_are_not_programs():
+    """Ces deux pages citent des licences et des modules : elles étaient publiées comme des formations."""
+    assert extract_program(IIT, "https://iit.tn/", reel("iit/reel/accueil.html"), TODAY) is None
+    assert extract_program(IIT, "https://iit.tn/groupe-nau/", reel("iit/reel/groupe-nau.html"), TODAY) is None
+
+
+def test_real_prepa_page_gives_accepted_bac_sections():
+    p = extract_program(IIT, "https://iit.tn/prepa/", reel("iit/reel/prepa.html"), TODAY)
+    assert p.level == "prepa"
+    assert p.bac_sections == ["Mathématiques", "Sciences expérimentales", "Informatique", "Technique"]
+
+
+def test_technical_files_are_never_visited():
+    assert not allowed_url("https://iit.tn/locations.kml", IIT)
+    assert not allowed_url("https://iit.tn/donnees.json", IIT)
+    assert allowed_url("https://iit.tn/prepa/", IIT)
+
+
+def test_sync_removes_false_programs_and_technical_documents_already_stored(db, web):
+    sync(db, web)
+    iit = db.scalar(select(Program).where(Program.code == "IIT-ARCHITECTURE")).institution_id
+    db.add(Program(code="IIT-ACCUEIL", institution_id=iit, level="ingenieur", name="École d'ingénieurs",
+                   source_url="https://iit.tn/", data_source="scraped", is_active=True))
+    db.add(OfficialDocument(source_url="https://iit.tn/locations.kml", title="locations.kml", institution_id=iit,
+                            doc_type="page_site", is_validated=True, http_status=200))
+    db.commit()
+    run = sync(db, web)
+    assert db.scalar(select(Program).where(Program.code == "IIT-ACCUEIL")).is_active is False
+    assert db.scalar(select(Program).where(Program.code == "IIT-ARCHITECTURE")).is_active is True
+    kml = db.scalar(select(OfficialDocument).where(OfficialDocument.source_url == "https://iit.tn/locations.kml"))
+    assert kml.is_validated is False
+    assert {c["action"] for c in run.changes} >= {"desactivee", "document_retire"}
+
+
+def test_new_extractor_version_rereads_unchanged_pages(db, web, monkeypatch):
+    sync(db, web)
+    monkeypatch.setattr("app.scraping.extractor.EXTRACTOR_VERSION", 999)
+    assert sync(db, web).stats["IIT"]["updated"] == 3
+    assert sync(db, web).stats["IIT"]["unchanged"] == 3

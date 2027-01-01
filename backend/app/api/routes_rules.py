@@ -1,6 +1,7 @@
 """Règles métier (SA-83) : les responsables les gèrent, le chatbot et le candidat les consultent.
 
 - /rules (lecture et écriture) : admin, direction, responsables académiques (périmètre de leur établissement) ;
+- /rules/proposals : règles tirées des conditions lues sur les sites officiels, à valider par un responsable ;
 - /orientation/evaluate (public) : pré-orientation indicative à partir d'un profil, sans décision officielle.
 """
 from datetime import datetime
@@ -16,6 +17,7 @@ from app.api.deps import DbDep, require_roles
 from app.core.errors import ApiError
 from app.db.models import Institution, Program, ProgramLevel, User, UserRole
 from app.db.models_rules import BusinessRule, RuleKind
+from app.domain.rule_proposals import RuleProposals, propose_rules
 from app.domain.rules import Evaluation, evaluate, validate_condition
 
 router = APIRouter(tags=["règles métier"])
@@ -166,6 +168,20 @@ def list_rules(
         query = query.where(BusinessRule.is_active.is_(True))
     rules = db.scalars(query.order_by(BusinessRule.kind, BusinessRule.priority, BusinessRule.id)).all()
     return [to_out(r) for r in rules]
+
+
+@router.get("/rules/proposals", response_model=RuleProposals)
+def list_rule_proposals(db: DbDep, user: ManagerDep):
+    """Lecture seule : une proposition ne s'applique qu'une fois enregistrée par un responsable (POST /rules)."""
+    query = (
+        select(Program).join(Institution).where(Program.is_active.is_(True))
+        .options(selectinload(Program.institution), selectinload(Program.requirements))
+        .order_by(Institution.code, Program.name)
+    )
+    if scope := SCOPES.get(user.role):
+        query = query.where(Institution.code == scope)
+    rules = db.scalars(select(BusinessRule).where(BusinessRule.kind == RuleKind.eligibility)).all()
+    return propose_rules(db.scalars(query).all(), rules)
 
 
 @router.post("/rules", response_model=RuleOut, status_code=status.HTTP_201_CREATED)

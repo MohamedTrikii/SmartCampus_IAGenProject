@@ -18,6 +18,9 @@ from bs4 import BeautifulSoup, Tag
 
 from app.scraping.sources import SiteSource
 
+# À augmenter quand une règle d'extraction change : les pages déjà connues sont relues à la synchro suivante,
+# même si leur texte n'a pas changé.
+EXTRACTOR_VERSION = 2
 NUMBER_WORDS = {"un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7}
 BAC_NORMALIZATION = {
     "math": "Mathématiques",
@@ -118,6 +121,12 @@ def detect_level(url: str, title: str, text: str) -> str | None:
     if re.search(r"\bgenie\b", head):
         return "ingenieur"
     return None
+
+
+def never_program(site: SiteSource, url: str) -> bool:
+    """Accueil ou page institutionnelle : elle cite des formations mais n'en décrit aucune."""
+    path = urlparse(url).path.rstrip("/")
+    return path in ("", *site.not_program_paths)
 
 
 def is_program_page(page: ParsedPage, level: str | None) -> bool:
@@ -222,7 +231,10 @@ def extract_fees(text: str, academic_year: str) -> list[dict]:
 
 def extract_bac_sections(text: str) -> list[str]:
     found: list[str] = []
-    for group in re.findall(r"(?:BAC|baccalaur[ée]at)[^()\n]{0,60}\(([^)]{3,200})\)", text, re.I):
+    # « BAC (Math – Sciences) » ou « Un bac scientifique : mathématiques, sciences expérimentales ou technique. »
+    groups = re.findall(r"(?:BAC|baccalaur[ée]at)[^()\n]{0,60}\(([^)]{3,200})\)", text, re.I)
+    groups += re.findall(r"\b(?:bac|baccalaur[ée]at)(?: scientifique)?\s*:\s*([^.\n]{3,200})", text, re.I)
+    for group in groups:
         for part in re.split(r"\s*[–—\-,/;]\s*|\s+ou\s+|\s+et\s+(?=[A-ZÉ])", group):
             key = strip_accents(part.strip(" .")).replace("&", "et")
             key = re.sub(r"\s+", " ", key)
@@ -319,6 +331,8 @@ class ScrapedProgram:
 
 
 def extract_program(site: SiteSource, url: str, html: str, today: date | None = None) -> ScrapedProgram | None:
+    if never_program(site, url):
+        return None
     page = parse_page(url, html)
     level = detect_level(url, page.title, page.text)
     if not page.title or not is_program_page(page, level):
@@ -340,7 +354,7 @@ def extract_program(site: SiteSource, url: str, html: str, today: date | None = 
         level=level,
         name=page.title,
         source_url=url,
-        page_hash=content_hash(page.text),
+        page_hash=content_hash(f"v{EXTRACTOR_VERSION}\n{page.text}"),
         duration_years=extract_duration(page.text),
         language=extract_language(page.text),
         description=(description or "")[:1500] or None,
