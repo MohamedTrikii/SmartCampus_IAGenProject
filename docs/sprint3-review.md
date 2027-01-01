@@ -1,93 +1,86 @@
 # Sprint 3 « Intégration pilote » — revue de sprint
 
-**Période** : 14 → 27 décembre 2026 (dates de `repartition-sprint3.md`, encore marquées « à confirmer ») ·
+**Période** : 14 → 27 décembre 2026 (dates de `repartition-sprint3.md`), prolongée jusqu'au 1er janvier 2027 ·
 **Équipe** : Team 03 · **Dépôt** : https://github.com/MohamedTrikii/SmartCampus_IAGenProject
 
 **Objectif du sprint** : livrer une version pilote utilisable de bout en bout. Le candidat discute avec l'agent
 sans compte, s'identifie si besoin, consulte les formations, se préinscrit et réserve un rendez-vous ; le
 responsable gère les documents, le catalogue et les dossiers.
 
-**Verdict** : objectif **partiellement atteint**. Le parcours conversationnel (chat avec sources, connexion
-progressive, confirmation des actions, orientation) est livré et testé. Le backend des rendez-vous et du suivi de
-l'index est prêt. Les écrans du catalogue, de la préinscription, des rendez-vous et de la gestion documentaire ne
-sont pas encore dans `develop` : leurs pages affichent « en attente ».
+**Verdict** : objectif **atteint dans le code, pas encore démontré en conditions réelles**. Tous les écrans prévus sont
+dans `develop`, et le parcours complet (chat → compte → préinscription → QCM → rendez-vous → décision humaine) est joué
+dans un navigateur à chaque PR. Il reste à relire le guide pilote (SA-102) et à jouer la démo une fois avec le vrai
+modèle de langage, E5 et PostgreSQL ensemble.
 
-**Qualité mesurée sur `develop` (27/12/2026)** : 410 tests `pytest` verts ; 49 tests `vitest` (frontend,
-`src/lib`) ; CI verte sur chaque PR fusionnée (backend, migrations PostgreSQL 16 + pgvector, frontend tests +
-build).
+**Qualité mesurée sur `develop` (01/01/2027)** : 463 tests `pytest`, 95 tests `vitest` et 14 parcours Playwright verts.
+La CI vérifie aussi les migrations (PostgreSQL 16 + pgvector) et la construction des images Docker. Dans les parcours, le
+modèle de langage et les embeddings sont simulés : ils vérifient l'application, pas la qualité des réponses.
 
 ## 1. État des 13 tâches et preuves
 
 Règle appliquée (Definition of Done) : une tâche est **faite** quand sa PR est fusionnée dans `develop`, CI verte et
-relue. Une PR ouverte ou un écran « en attente » ne compte pas comme fait.
+relue. « Responsable » = membre à qui la tâche est attribuée ; l'auteur de chaque PR est visible sur GitHub.
 
-État au 27/12/2026 : **3 faites**, **5 en cours** (travail fusionné ou PR ouverte), **5 sans livraison** dans le dépôt.
+État au 01/01/2027 : **12 faites sur 13**, 1 en relecture.
 
 | Story | Tâche | Responsable | État | Preuve ou reste à faire |
 |---|---|---|---|---|
-| SA-82 Discuter sans compte | SA-83 Interface de conversation | Mohamed | ✅ | #146 (réponses avec sources), #155 (Réessayer, erreurs claires, mobile), #156 (Confirmer / Annuler) |
-| | SA-84 Connexion progressive et reprise | Mohamed | ✅ | #153 : `app/agent/account.py`, `tests/test_connexion_progressive.py` |
-| SA-85 Formations et recommandations | SA-86 Pages catalogue et tarifs | Yassine | ⬜ | page `/formations` « en attente » |
-| | SA-87 Orientation personnalisée | Mohamed | ✅ | #150 : `/orientation`, frais affichés tels que publiés (indicatifs) |
-| SA-88 Préinscription et rendez-vous | SA-89 Formulaire de préinscription | Yassine | ⬜ | page `/preinscription` « en attente » ; API prête depuis le Sprint 2 |
-| | SA-90 Réservation des rendez-vous | Yassine | ⬜ | page `/rendez-vous` « en attente » ; API prête : #159 (liste), #161 (création, PR ouverte) |
-| SA-92 Documents officiels | SA-93 Interface de gestion documentaire | Skandar | 🟡 | route de publication #149 ; écran `/gestion/documents` à faire |
-| | SA-94 Suivi de la base vectorielle | Skandar | 🟡 | route `GET /rag/status` #160 ; écran à faire |
-| SA-95 Catalogue et dossiers | SA-96 Gestion formations et tarifs | Ibrahim | 🟡 | PR #151, CI verte, à ré-approuver |
-| | SA-97 Suivi des candidats | Ibrahim | 🟡 | PR #152, CI verte, à ré-approuver |
-| SA-99 Intégration et validation | SA-100 Connecter interfaces, backend et IA | Mohamed | 🟡 | #146, #148 (menu par rôle, garde de page), #154 (script de démo), #159, #160 ; #161 et #162 ouvertes ; reste à brancher les écrans à venir |
-| | SA-101 Tester les parcours complets | Skandar | ⬜ | dépend des écrans ; aucun test de parcours dans le dépôt |
-| | SA-102 Version pilote et guide | Ibrahim | ⬜ | `docs/demo.md` existe (script de démo) ; guide pilote à faire |
+| SA-82 Discuter sans compte | SA-83 Interface de conversation | Mohamed | ✅ | #146 (réponses avec sources), #155 (Réessayer, mobile), #156 (Confirmer / Annuler) |
+| | SA-84 Connexion progressive et reprise | Mohamed | ✅ | #153 |
+| SA-85 Formations et recommandations | SA-86 Pages catalogue et tarifs | Yassine | ✅ | #164, #170 (version de Yassine), #172 (les deux versions réunies) |
+| | SA-87 Orientation personnalisée | Mohamed | ✅ | #150, #174 (conditions non renseignées signalées) |
+| SA-88 Préinscription et rendez-vous | SA-89 Formulaire de préinscription | Yassine | ✅ | #165 |
+| | SA-90 Réservation des rendez-vous | Yassine | ✅ | #159 (API), #166 (écran) |
+| SA-92 Documents officiels | SA-93 Interface de gestion documentaire | Skandar | ✅ | #149 (publication), #168 (écran) |
+| | SA-94 Suivi de la base vectorielle | Skandar | ✅ | #160 (état de l'index), #169 (indexation en arrière-plan) |
+| SA-95 Catalogue et dossiers | SA-96 Gestion formations et tarifs | Ibrahim | ✅ | #151 |
+| | SA-97 Suivi des candidats | Ibrahim | ✅ | #152 |
+| SA-99 Intégration et validation | SA-100 Connecter interfaces, backend et IA | Mohamed | ✅ | #148, #154, #161, #162, #173 (écrans vérifiés par rôle, Docker), #174 (ergonomie et sécurité) |
+| | SA-101 Tester les parcours complets | Skandar | ✅ | #171, [rapport avec captures](tests-parcours.md) |
+| | SA-102 Version pilote et guide | Ibrahim | 🟡 | [guide-pilote.md](guide-pilote.md) à relire et à suivre sur un autre poste |
 
 Travail hors tâches du sprint, fusionné pendant la période : #145 (SA-57, SA-58 : jeu de test et réglages de la
 recherche RAG, reliquat du Sprint 2), #121 (SA-33, SA-34 : résultats du banc LLM sur GPU T4, travail de Skandar),
 #147 (SA-28 : connexion du compte admin de démo), #157 et #158 (SA-9 : historique de `main` par sprint, fermeture
-automatique des issues).
+automatique des issues), #167 (SA-79 : écran du QCM du candidat).
 
-## 2. Scénario de démo (5 minutes)
+## 2. Démo
 
-Préparation : `docker compose up -d db ollama`, puis dans `backend/` : `alembic upgrade head` et
-`python -m scripts.demo --publier` (voir `docs/demo.md`).
+Installation, comptes, préparation la veille et scénario en 10 étapes : [guide-pilote.md](guide-pilote.md), parties 1, 2
+et 5. Deux points à ne pas oublier :
 
-1. **Visiteur sans compte**, page *Discuter* : poser une question sur une formation de l'IIT → réponse avec les
-   sources officielles sous la bulle.
-2. Écrire « nheb na3mel préinscription » → l'agent explique qu'un compte est nécessaire, sans demander de donnée
-   personnelle ; boutons *Se connecter* / *Créer un compte*.
-3. Se connecter avec le compte candidat de démo → retour dans **la même conversation**, qui apparaît dans
-   *Mon espace*.
-4. Demander une action (ex. créer la préinscription) → l'agent propose, les boutons **Confirmer / Annuler**
-   apparaissent avec leur délai ; rien n'est exécuté sans confirmation.
-5. Page *Orientation* : saisir un profil → formations accessibles, frais tels que publiés par le site.
-6. **Swagger** (`/docs`, *Authorize* en admin) : `GET /rag/status` (passages consultables, documents à indexer),
-   `POST /rag/documents/{id}/unpublish` puis `publish`.
-7. Si #161 est fusionnée : `POST /availability-slots` en admin, puis `GET /availability-slots` en candidat
-   (le responsable n'apparaît pas).
+- créer un compte **responsable d'entretien** : lui seul peut accepter ou refuser un dossier après l'entretien ;
+- jouer le scénario en entier la veille, avec le vrai modèle, sur la machine de la démo.
 
 ## 3. Limites connues
 
 | # | Gravité | Limite | Piste |
 |---|---|---|---|
-| 1 | Élevée | Écrans candidat SA-86, SA-89, SA-90 non livrés : le parcours « préinscription → rendez-vous » ne se fait pas encore à l'écran (seulement par le chat ou l'API) | priorité du Sprint 4 ; les API existent |
-| 2 | Élevée | Aucune règle d'éligibilité en base : l'orientation présente toutes les formations comme accessibles | saisie des vraies conditions par un responsable académique (`/rules`) ; jamais inventées par l'équipe |
-| 3 | Moyenne | Le parcours complet E5 + LLM + PostgreSQL n'a pas tourné sur le poste de développement (mémoire insuffisante, Docker arrêté) ; le script de démo n'a été exécuté qu'en tests | répétition de la démo sur une machine avec plus de mémoire avant la soutenance |
-| 4 | Moyenne | Le candidat de démo ne peut réserver un créneau qu'avec un dossier `prete_entretien`, atteint après le QCM | prévoir le parcours QCM dans la démo, ou le montrer par l'API |
-| 5 | Moyenne | Report et annulation d'un rendez-vous (`PATCH /appointments/{id}`) non faits | Sprint 4 |
-| 6 | Faible | `npm run build` échoue parfois en local par manque de mémoire ; la CI le vérifie à chaque PR | — |
-| 7 | Faible | Les créneaux de démo ignorent les jours fériés | sans impact hors démo |
+| 1 | Élevée | L'ensemble vrai modèle + E5 + PostgreSQL n'a jamais été joué en entier : mémoire insuffisante sur le poste de développement | répéter la démo sur une machine avec plus de mémoire avant la soutenance |
+| 2 | Élevée | Qualité de l'IA : `qwen2.5:3b` comprend 41 à 50 % des intentions en Arabizi selon le banc (`choix-llm.md`) ; notation humaine non faite | tester un modèle plus fort, faire la notation, puis LoRA |
+| 3 | Élevée | Le RAG écarte mal les questions hors sujet : sur le jeu de test, aucune n'est rejetée au seuil actuel (0,65), car leurs scores ressemblent à ceux des bonnes réponses | contrôle de pertinence après la recherche, pas seulement un seuil |
+| 4 | Élevée | Aucune condition d'accès en base : l'orientation ne peut pas se prononcer (elle le dit depuis #174) | saisie par un responsable académique (`/rules`) ; jamais inventées par l'équipe |
+| 5 | Moyenne | Aucun email ni relance : le candidat doit revenir voir son dossier | Sprint 4 (processus P6) |
+| 6 | Moyenne | Report et annulation d'un rendez-vous non faits | Sprint 4 |
+| 7 | Moyenne | Pas d'écran pour les conditions d'accès, les questions du QCM, les créneaux, les rôles, ni pour la demande d'équivalence côté candidat | Swagger en attendant (voir le guide) |
+| 8 | Moyenne | `npm audit` signale une faille critique dans Next.js 14 | montée de version à tester à part |
+| 9 | Moyenne | ISB : le site bloque la lecture automatique, aucune formation récupérée | demander un export ou une autorisation à l'ISB |
+| 10 | Faible | Limites de débit gardées en mémoire, par processus | stockage partagé si plusieurs processus |
 
 ## 4. Ce qui a bien marché / à améliorer
 
 - **Bien** : une PR par tâche, CI obligatoire sur `develop` et `main`, `main` réduite à un commit par sprint
-  (#157, règle *squash*). La fermeture automatique des issues à la fusion ratait certains « Closes #n » : corrigée
-  par #158, à vérifier à la prochaine fusion qui en contient (#151 ou #152).
+  (#157, règle *squash*).
+- **Bien** : les parcours joués dans un navigateur ont trouvé de vrais défauts avant la fusion, par exemple un
+  débordement mobile dans *Mon espace* (#173).
 - **Bien** : les règles du projet ont tenu — l'IA ne prend aucune décision officielle (confirmation obligatoire
   des actions, tests dédiés), aucun frais ni date inventés (frais affichés tels que publiés).
-- **À améliorer** : la charge a été inégale et une grande partie des écrans est arrivée en fin de sprint ou pas
-  encore ; les PR empilées et les conflits sur `globals.css` ont fait tomber des approbations. Proposition :
-  point d'avancement à mi-sprint, styles par écran (fichiers CSS séparés) pour limiter les conflits.
+- **À améliorer** : la charge a été inégale, et la plupart des écrans ont été fusionnés le 1er janvier, après la date
+  prévue. SA-86 a été développée deux fois en parallèle (#164 et #170). Proposition : point d'avancement à mi-sprint,
+  annonce dans l'issue avant de commencer une tâche, styles par écran pour limiter les conflits.
 
 ## 5. Livraison
 
-Une fois les PR approuvées fusionnées : PR `develop` → `main` en **squash** (« Sprint 3 — Intégration pilote »),
+Une fois SA-102 fusionnée et la démo jouée : PR `develop` → `main` en **squash** (« Sprint 3 — Intégration pilote »),
 tag `v0.3.0-sprint3`, Release, puis rattachement de `develop` à `main` (PR avec commit de fusion), comme au
 Sprint 2.
