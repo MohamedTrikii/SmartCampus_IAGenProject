@@ -6,7 +6,7 @@ création / mise à jour / désactivation, avec un journal détaillé (`catalog_
 Règles :
 - une formation saisie à la main (data_source="manual", ex. via data/catalogue.json) n'est jamais écrasée ;
 - une formation n'est désactivée que si sa page répond 404/410 (jamais sur une simple erreur réseau), ou si
-  cette page est l'accueil ou une page institutionnelle (fausse formation d'une ancienne synchronisation) ;
+  cette page est l'accueil, une page institutionnelle ou (ISB, ISA, 2I2S) une page retirée du menu du site ;
 - toutes les pages collectées sont gardées dans `official_documents` (corpus du RAG au sprint 2).
 """
 import logging
@@ -29,6 +29,7 @@ from app.scraping.fetcher import (
     HttpGetter,
     SiteCrawler,
     make_bytes_getter,
+    page_key,
     robots_allow,
 )
 from app.scraping.sources import SiteSource
@@ -275,6 +276,10 @@ def sync_site(
     inst = _ensure_institution(db, site)
     seen_codes: set[str] = set()
 
+    menu = crawler.menu_pages() if site.menu_only else None
+    if menu is not None and not menu:
+        errors.append(f"[{site.institution_code}] menu du site illisible ({site.base_url}) : formations non modifiées")
+
     # 1) lecture de toutes les pages ; si deux pages donnent le même code, on garde la plus complète
     extracted: dict[str, tuple[str, str, ScrapedProgram]] = {}
     for url in crawler.program_candidates(urls):
@@ -283,6 +288,13 @@ def sync_site(
             continue
         stats["pages"] += 1
         scraped = extract_program(site, url, res.html, today)
+        if scraped is not None and menu is not None and page_key(url) not in menu:
+            # formation absente du menu : page oubliée, ni proposée ni citée par le chat
+            old = db.scalar(select(OfficialDocument).where(OfficialDocument.source_url == url)) if menu else None
+            if old is not None and old.is_validated:
+                old.is_validated = False
+                changes.append({"code": old.title, "action": "document_retire", "url": url})
+            continue
         _store_document(db, inst, url, res.html, res.status, scraped is not None)
         if scraped is None:
             continue
@@ -351,11 +363,14 @@ def sync_site(
     for program in previous:
         if program.code in seen_codes or not program.source_url:
             continue
-        if never_program(site, program.source_url):
+        # seen_codes : si aucune formation n'a été reconnue, le site a changé et on ne désactive rien
+        off_menu = bool(menu and seen_codes) and page_key(program.source_url) not in menu
+        if never_program(site, program.source_url) or off_menu:
             program.is_active = False
             stats["deactivated"] += 1
             changes.append({"code": program.code, "action": "desactivee", "url": program.source_url,
-                            "raison": "page institutionnelle, pas une formation"})
+                            "raison": "absente du menu du site" if off_menu else
+                            "page institutionnelle, pas une formation"})
             continue
         status = crawler.fetch(program.source_url).status
         if status in (404, 410):
@@ -364,11 +379,12 @@ def sync_site(
             stats["deactivated"] += 1
             changes.append({"code": program.code, "action": "desactivee", "url": program.source_url, "http": status})
 
-    # fichiers techniques enregistrés par une ancienne synchronisation : le chat ne doit pas les citer
+    # fichiers techniques et pages périmées d'une ancienne synchronisation : le chat ne doit pas les citer
     for doc in db.scalars(select(OfficialDocument).where(
-            OfficialDocument.institution_id == inst.id, OfficialDocument.doc_type == "page_site",
+            OfficialDocument.institution_id == inst.id, OfficialDocument.doc_type.in_(("page_site", "page_formation")),
             OfficialDocument.is_validated.is_(True))):
-        if TECHNICAL_FILE.search(doc.source_url or ""):
+        url = (doc.source_url or "").lower()
+        if TECHNICAL_FILE.search(url) or any(part in url for part in site.stale_url_parts):
             doc.is_validated = False
             changes.append({"code": doc.title, "action": "document_retire", "url": doc.source_url})
 

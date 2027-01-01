@@ -63,7 +63,8 @@ Demander la section et la moyenne du bac avant toute orientation :
   `possible_discounts`. Les remises **ne se cumulent pas** : seule la plus forte s'applique.
   TODO : faire confirmer ce choix par la direction.
 - **Droits** : `admin` et `direction` gèrent toutes les règles. Un responsable académique ne gère que les
-  règles de son établissement, et ne peut pas créer de règle générale.
+  règles de son établissement, et ne peut pas créer de règle générale. Les règles de l'ISA et de 2I2S sont gérées par
+  `admin` et `direction` : ces établissements n'ont pas de rôle académique.
 - **Désactiver plutôt que supprimer** : `PUT /rules/{id}` avec `"is_active": false` garde la trace de la règle.
 
 ## 4. Règles proposées d'après les sites officiels (SA-87)

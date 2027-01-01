@@ -98,11 +98,16 @@ TECHNICAL_FILE = re.compile(r"\.(kml|kmz|xml|xsl|json|rss|txt|ics|csv)$", re.I)
 
 def allowed_url(url: str, site: SiteSource) -> bool:
     lowered = url.lower()
-    if not same_site(url, site) or any(part in lowered for part in site.exclude_url_parts):
+    if not same_site(url, site) or any(part in lowered for part in site.exclude_url_parts + site.stale_url_parts):
         return False
     if TECHNICAL_FILE.search(lowered):
         return False
     return not re.search(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?|mp4|css|js)$", lowered)
+
+
+def page_key(url: str) -> str:
+    """Adresse sans http/https ni majuscules, pour comparer un lien du menu et une page."""
+    return normalize(url).split("://", 1)[1].lower()
 
 
 class SiteCrawler:
@@ -172,6 +177,15 @@ class SiteCrawler:
                 if link not in seen and allowed_url(link, self.site):
                     queue.append((link, depth + 1))
         return list(seen)
+
+    def menu_pages(self) -> set[str]:
+        """Pages du site liées depuis l'accueil (clés `page_key`) ; vide si l'accueil est illisible."""
+        res = self.fetch(normalize(self.site.base_url))
+        if res.status != 200:
+            return set()
+        links = (urljoin(self.site.base_url, a["href"])
+                 for a in BeautifulSoup(res.html, "html.parser").find_all("a", href=True))
+        return {page_key(u) for u in links if same_site(u, self.site)} - {page_key(self.site.base_url)}
 
     def program_candidates(self, urls: list[str]) -> list[str]:
         """Pages à analyser en priorité : celles dont l'URL ressemble à une formation, puis les autres."""

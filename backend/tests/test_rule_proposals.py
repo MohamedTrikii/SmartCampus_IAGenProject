@@ -98,3 +98,14 @@ def test_proposals_are_reserved_to_managers_and_their_institution(client, admin,
     assert iit["proposals"] == [] and {m["institution_code"] for m in iit["manual"]} <= {"IIT"}
     isb = proposals(client, user_with_role(client, "isb.prop@test.tn", "academic_isb"))
     assert [p["program_code"] for p in isb["proposals"]] == [CODE]
+
+
+def test_published_reserve_is_shown_even_when_the_profile_fits(client, admin):
+    notes = "Baccalauréats éligibles : Bac Mathématiques Bac Lettres (sous réserve d'une option en sciences)"
+    save_program(client, admin, [{"bac_sections": ["Mathématiques", "Lettres"], "notes": notes}])
+    [p] = proposals(client, admin)["proposals"]
+    assert p["message"].endswith("Attention : Lettres (sous réserve d'une option en sciences).")
+    create(client, rule_body(p), admin)
+    result = evaluate(client, {"bac_section": "Lettres"}, program_codes=[CODE])["programs"][0]
+    assert result["status"] == "eligible" and result["reasons"] == []
+    assert "sous réserve" in result["conditions"][0]

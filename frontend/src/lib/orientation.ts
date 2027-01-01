@@ -39,6 +39,8 @@ export type ProgramResult = {
   missing_fields: ProfileField[];
   fees: FeeResult[];
   possible_discounts: string[];
+  /** conditions publiées, même quand elles sont remplies : elles peuvent contenir une réserve */
+  conditions?: string[];
   /** false : aucun responsable n'a saisi de condition d'accès, « eligible » ne veut alors rien dire */
   has_conditions?: boolean;
 };
@@ -46,7 +48,8 @@ export type Evaluation = { questions: Question[]; programs: ProgramResult[]; dis
 
 /** Valeurs saisies dans le formulaire (toujours des chaînes, comme les champs HTML). */
 export type ProfileForm = Record<Exclude<ProfileField, "payment_mode">, string> & { payment_mode: "" | "full" | "installments" };
-export type Filters = { institution_code: "" | "IIT" | "ISB"; program_level: "" | ProgramLevel };
+export const INSTITUTIONS = ["IIT", "ISB", "ISA", "2I2S"] as const;
+export type Filters = { institution_code: "" | (typeof INSTITUTIONS)[number]; program_level: "" | ProgramLevel };
 
 export const EMPTY_FORM: ProfileForm = {
   bac_section: "",

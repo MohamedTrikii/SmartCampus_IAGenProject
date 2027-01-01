@@ -4,6 +4,7 @@ Fonctions pures : rien n'est enregistré. Une proposition recopie ce que la page
 l'orientation qu'une fois validée par un responsable (POST /rules). Écarter une proposition = enregistrer la règle
 inactive : elle garde la trace de la décision et n'est plus proposée tant que la page ne change pas.
 """
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -54,8 +55,11 @@ def _conditions(program: Program) -> Iterable[tuple[str, str, Any, str, str]]:
     """(champ, opérateur, valeur, nom, message) pour chaque condition structurée de la formation."""
     sections = list(dict.fromkeys(s for r in program.requirements for s in (r.bac_sections or [])))
     if sections:
+        notes = " ".join(r.notes for r in program.requirements if r.notes)
+        reserves = re.findall(r"\bBac ((?:(?! Bac )[^()]){3,40}\(sous réserve[^)]*\))", notes, re.I)
         yield ("bac_section", "in", sections, "Bac accepté",
-               f"Sections du bac indiquées par l'établissement : {', '.join(sections)}.")
+               f"Sections du bac indiquées par l'établissement : {', '.join(sections)}."
+               + (f" Attention : {' ; '.join(dict.fromkeys(reserves))}." if reserves else ""))
     averages = [float(r.min_average) for r in program.requirements if r.min_average is not None]
     if averages:
         low = min(averages)
