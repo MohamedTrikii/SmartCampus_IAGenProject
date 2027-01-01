@@ -51,6 +51,7 @@ from app.db.models_rules import RuleKind
 from app.domain.grounding import check_reply
 from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
+from app.llm.derja import vocabulary_note
 from app.llm.language import detect_language
 from app.services.rag_answer import RagAnswerService
 from app.services.semantic_search import SemanticSearchService, SemanticSearchUnavailable
@@ -351,7 +352,8 @@ def send_message(
     # extraits des documents officiels cherchés avant la réponse (SA-100) ; vide si rien ne correspond
     documents_part = presearch_block(context, payload.message, llm) if with_tools else ""
     system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db), documents_part,
-                    agent_instructions() if with_tools else "", action_note, login_note(demarche), LANG_HINT[language]]
+                    agent_instructions() if with_tools else "", action_note, login_note(demarche),
+                    vocabulary_note(payload.message) if settings.dialect_mode == "lexique" else "", LANG_HINT[language]]
     result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
                      executor, with_tools)
     if result.tool_calls:

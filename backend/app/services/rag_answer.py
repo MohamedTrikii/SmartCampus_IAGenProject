@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.domain.grounding import check_reply
 from app.domain.schools import named_schools
 from app.llm.client import LLMClient, LLMUnavailable
+from app.llm.derja import to_french
 from app.llm.language import detect_language
 from app.services.semantic_search import SearchPassage, SemanticSearchService
 
@@ -36,12 +37,14 @@ def search_query(question: str, llm: LLMClient) -> str:
     """
     if not settings.rag_query_rewrite or detect_language(question) == "fr":
         return question
+    if settings.dialect_mode == "lexique":
+        return to_french(question) or question
     try:
         rewritten = llm.chat([{"role": "system", "content": REWRITE_PROMPT}, {"role": "user", "content": question}],
                              temperature=0.0).content.strip()
     except LLMUnavailable:
-        log.warning("Reformulation indisponible : recherche avec la question d'origine")
-        return question
+        log.warning("Reformulation indisponible : recherche avec le lexique")
+        return to_french(question) or question
     lines = rewritten.splitlines()
     query = lines[0].strip() if lines else ""
     if not query:

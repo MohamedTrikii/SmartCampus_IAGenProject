@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +45,9 @@ class Settings(BaseSettings):
     rag_index_on_upload: bool = True
     # question en tunisien ou Arabizi reformulée en français avant la recherche (SA-58 : hit@5 33 % → 67-75 %)
     rag_query_rewrite: bool = True
+    # tunisien et Arabizi : llm = reformulation par le modèle ; lexique = traduction mot à mot (app/llm/derja.py), sans
+    # appel au LLM, et sens des mots donné au modèle du chat. À départager par l'essai Kaggle (docs/dialecte.md)
+    dialect_mode: Literal["llm", "lexique"] = "llm"
     # chat (SA-100) : extraits officiels cherchés avant l'appel du LLM, car un modèle de 3B n'appelle presque jamais
     # l'outil search_documents de lui-même ; RAG_PRESEARCH=false = l'agent ne consulte les documents que par l'outil
     rag_presearch: bool = True
