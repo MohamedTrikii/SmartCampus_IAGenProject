@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     rag_max_sources: int = 5
     # passages ignorés sous cette longueur (« INTRANET », titres seuls) : ils captaient les questions (SA-58)
     rag_min_chunk_chars: int = 100
+    # PDF officiel déposé : indexé aussitôt en arrière-plan (SA-94) ; False = seulement à la demande
+    rag_index_on_upload: bool = True
     # question en tunisien ou Arabizi reformulée en français avant la recherche (SA-58 : hit@5 33 % → 67-75 %)
     rag_query_rewrite: bool = True
     # chat (SA-100) : extraits officiels cherchés avant l'appel du LLM, car un modèle de 3B n'appelle presque jamais

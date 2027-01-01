@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import OfficialDocument, RagChunk
+from app.services.document_indexing import INDEXING_TIMEOUT
 
 TO_INDEX_MAX_ITEMS = 50
 
@@ -65,13 +66,14 @@ def _published_chunk(metadata: dict) -> bool:
 
 @dataclass
 class DocumentIndex:
-    """État d'indexation d'un document : a_jour, jamais_indexe, modifie_depuis_indexation, autre_modele (à
-    réindexer) ou source_inaccessible (le chat ne le consulte plus)."""
+    """État d'indexation d'un document : a_jour, en_cours, erreur, jamais_indexe, modifie_depuis_indexation,
+    autre_modele (à réindexer) ou source_inaccessible (le chat ne le consulte plus)."""
 
     state: str = "jamais_indexe"
     chunks: int = 0
     searchable: int = 0
     indexed_at: datetime | None = None
+    error: str | None = None
 
 
 def _chunks_with_documents(db: Session, documents: Sequence[OfficialDocument]):
@@ -127,6 +129,13 @@ def document_indexes(db: Session, documents: Sequence[OfficialDocument]) -> dict
         index = result[document.id]
         if _unreachable(document):
             index.state = "source_inaccessible"
+        elif (started := _aware(document.indexing_started_at)) is not None:
+            if datetime.now(timezone.utc) - started < INDEXING_TIMEOUT:
+                index.state = "en_cours"
+            else:
+                index.state, index.error = "erreur", "L'indexation a été interrompue : relancez-la."
+        elif document.index_error:
+            index.state, index.error = "erreur", document.index_error
         elif index.indexed_at is None:
             index.state = "jamais_indexe"
         elif _changed_since(document, index.indexed_at):

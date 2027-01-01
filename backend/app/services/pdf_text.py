@@ -4,11 +4,11 @@ from pypdf import PdfReader
 
 
 def extract_pdf_pages(file_path: Path) -> list[tuple[int, str]]:
-    """Renvoie le numéro et le texte de chaque page du PDF."""
+    """Renvoie le numéro et le texte de chaque page du PDF (sans caractère nul, refusé par PostgreSQL)."""
     with file_path.open("rb") as pdf_file:
         reader = PdfReader(pdf_file)
         return [
-            (page_number, (page.extract_text() or "").strip())
+            (page_number, (page.extract_text() or "").replace("\x00", "").strip())
             for page_number, page in enumerate(reader.pages, start=1)
         ]
 

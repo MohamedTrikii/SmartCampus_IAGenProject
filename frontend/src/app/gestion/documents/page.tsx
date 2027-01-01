@@ -14,9 +14,11 @@ import {
   fetchSyncRuns,
   fileError,
   formatDate,
+  indexDocument,
   indexLabel,
   indexTone,
   Institution,
+  isIndexing,
   isWebUrl,
   OfficialDocument,
   PAGE_SIZE,
@@ -70,6 +72,11 @@ function GestionDocuments() {
     void load();
   }, [load]);
   useEffect(() => {
+    if (!isIndexing(documents)) return;
+    const timer = window.setTimeout(() => void load(), 3000);
+    return () => window.clearTimeout(timer);
+  }, [documents, load]);
+  useEffect(() => {
     fetchInstitutions().then(setInstitutions).catch((e: Error) => setError(e.message));
   }, []);
 
@@ -104,6 +111,12 @@ function GestionDocuments() {
     run(async () => {
       const saved = await setPublished(d.id, !d.is_validated);
       return `« ${saved.title} » est ${saved.is_validated ? "publié" : "retiré"}. ${chatAvailability(saved)}`;
+    });
+
+  const index = (d: OfficialDocument) =>
+    run(async () => {
+      await indexDocument(d.id);
+      return `L'indexation de « ${d.title} » est lancée.`;
     });
 
   async function openPdf(d: OfficialDocument) {
@@ -165,6 +178,7 @@ function GestionDocuments() {
               </summary>
               <div className={styles.fiche}>
                 <p>{chatAvailability(d)}</p>
+                {d.indexing?.error && <p className="error">{d.indexing.error}</p>}
                 <dl className="profile">
                   <dt>Type</dt><dd>{docTypeLabel(d.doc_type)}</dd>
                   <dt>Établissement</dt><dd>{institutionName(d.institution_id)}</dd>
@@ -180,6 +194,11 @@ function GestionDocuments() {
                 </dl>
                 <div className={styles.actions}>
                   {d.has_file && <button type="button" className="btn secondary" onClick={() => void openPdf(d)}>Lire le PDF</button>}
+                  {d.has_file && (
+                    <button type="button" className="btn secondary" disabled={busy || d.indexing?.state === "en_cours"} onClick={() => void index(d)}>
+                      {d.indexing?.chunks ? "Réindexer" : "Indexer"}
+                    </button>
+                  )}
                   <button type="button" className={d.is_validated ? "btn secondary" : "btn"} disabled={busy} onClick={() => void publish(d)}>
                     {d.is_validated ? "Retirer de la publication" : "Publier"}
                   </button>

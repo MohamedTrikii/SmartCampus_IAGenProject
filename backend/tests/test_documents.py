@@ -199,7 +199,8 @@ def test_admin_reads_the_file_and_the_indexing_state_before_publishing(client, d
     fiche = client.get(f"{API}/{document_id}", headers=admin).json()
     assert fiche["has_file"] is True
     assert fiche["created_at"]
-    assert fiche["indexing"] == {"state": "jamais_indexe", "chunks": 0, "searchable": 0, "indexed_at": None}
+    assert fiche["indexing"] == {"state": "jamais_indexe", "chunks": 0, "searchable": 0, "indexed_at": None,
+                                 "error": None}
 
     file = client.get(f"{API}/{document_id}/file", headers=admin)
     assert file.status_code == 200
