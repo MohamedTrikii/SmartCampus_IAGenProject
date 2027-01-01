@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import MesPreinscriptions from "@/components/MesPreinscriptions";
+import MesNotifications from "@/components/MesNotifications";
 import { Conversation, listConversations } from "@/lib/api";
 import { loginHref } from "@/lib/navigation";
 import { roleLabel } from "@/lib/roles";
@@ -39,6 +40,8 @@ export default function MonEspacePage() {
         <dt>Membre depuis</dt>
         <dd>{new Date(user.created_at).toLocaleDateString("fr-FR")}</dd>
       </dl>
+
+      <MesNotifications />
 
       {user.role === "candidate" && (
         <>

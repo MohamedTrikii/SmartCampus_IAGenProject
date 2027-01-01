@@ -378,14 +378,14 @@ def test_search_query_keeps_the_school_lost_by_the_rewriting(monkeypatch):
     assert search_query("chnowa noumrou el téléphone mta3 ISB ?", llm) == "Quel est le téléphone de l'ISB ?"
 
 
-def test_search_query_falls_back_to_original_question_when_llm_is_down(monkeypatch):
+def test_search_query_falls_back_to_the_lexicon_when_llm_is_down(monkeypatch):
     monkeypatch.setattr(settings, "rag_query_rewrite", True)
 
     class DownLLM:
         def chat(self, *_args, **_kwargs):
             raise LLMUnavailable("down")
 
-    assert search_query("9adech yeklef el licence ?", DownLLM()) == "9adech yeklef el licence ?"
+    assert search_query("9adech yeklef el licence ?", DownLLM()) == "combien coûter licence ?"
 
 
 def test_answer_searches_with_rewritten_query_but_answers_the_original_question(monkeypatch):

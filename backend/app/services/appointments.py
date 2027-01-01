@@ -190,6 +190,7 @@ def book_appointment(
     )
     slot.is_booked = True
     db.add(appointment)
+    db.flush()  # la date du rendez-vous figure dans le message envoyé au candidat
     change_status(
         db,
         application,

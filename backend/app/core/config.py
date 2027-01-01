@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +45,9 @@ class Settings(BaseSettings):
     rag_index_on_upload: bool = True
     # question en tunisien ou Arabizi reformulée en français avant la recherche (SA-58 : hit@5 33 % → 67-75 %)
     rag_query_rewrite: bool = True
+    # tunisien et Arabizi : llm = reformulation par le modèle ; lexique = traduction mot à mot (app/llm/derja.py), sans
+    # appel au LLM, et sens des mots donné au modèle du chat. À départager par l'essai Kaggle (docs/dialecte.md)
+    dialect_mode: Literal["llm", "lexique"] = "llm"
     # chat (SA-100) : extraits officiels cherchés avant l'appel du LLM, car un modèle de 3B n'appelle presque jamais
     # l'outil search_documents de lui-même ; RAG_PRESEARCH=false = l'agent ne consulte les documents que par l'outil
     rag_presearch: bool = True
@@ -61,6 +66,17 @@ class Settings(BaseSettings):
     rate_limit_chat_per_minute: int = 20
     rate_limit_login_per_minute: int = 10  # essais de mot de passe échoués, par adresse et par email
 
+    # Message vocal (app/services/speech.py) : none = désactivé ; local = Whisper dans le backend
+    # (requirements-audio.txt) ; openai = API compatible, qui reçoit alors la voix des candidats
+    stt_provider: str = "none"
+    stt_model: str = "small"
+    stt_model_tn: str = "TheBiggyBang/whisper-small-tunisian-derja-ct2"  # local seulement ; vide = STT_MODEL partout
+    stt_base_url: str = "http://localhost:8001/v1"  # openai seulement
+    stt_api_key: str = "local"
+    stt_timeout_s: float = 60.0
+    stt_max_seconds: int = 60
+    stt_max_bytes: int = 5 * 1024 * 1024
+
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Connexion avec Google / Microsoft / Facebook / LinkedIn (SA-82). Un fournisseur n'apparaît que si son
@@ -77,6 +93,14 @@ class Settings(BaseSettings):
     oauth_facebook_client_secret: str = ""
     oauth_linkedin_client_id: str = ""
     oauth_linkedin_client_secret: str = ""
+
+    # Emails de suivi (app/services/mailer.py) : SMTP_HOST vide = aucun envoi, messages visibles dans « Mon espace »
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"  # none : serveur de test local seulement
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # ex. SmartCampus <no-reply@exemple.tn> ; vide = SMTP_USER
 
     # Synchronisation automatique du catalogue depuis les sites officiels
     sync_sites: str = "IIT,ISB,ISA,2I2S,NAU"

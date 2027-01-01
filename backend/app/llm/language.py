@@ -18,10 +18,10 @@ TUNISIAN_WORDS = {
     "3andi", "andi", "nejjem", "najem", "na9ra", "nakra", "far9", "bin", "w", "ama", "chkoun", "dima",
     # mots outils très fréquents, absents du français (relevés par le banc RAG, SA-58)
     "chnouma", "chnia", "fel", "fil", "mel", "mil", "elli", "illi", "bech", "bich", "walla", "wala",
-    "kifeh", "ysir", "yesir", "kharej", "nejem", "nheb", "zeyda", "lkol", "kol", "yelzem", "yekhles", "mta3hom",
+    "kifeh", "ysir", "yesir", "kharej", "nejem", "nheb", "zeyda", "lkol", "kol", "yelzem", "yekhles", "mta3hom", "aslema", "3aslema", "labes",
     # arabe (dialecte)
     "شنوة", "شنية", "كيفاش", "علاش", "برشا", "باهي", "متاع", "نحب", "فما", "موش", "توا", "ياسر", "قداش",
-    "وقتاش", "نقرا", "نجم", "عندي",
+    "وقتاش", "نقرا", "نجم", "عندي", "باش", "شكون", "وين", "فمة", "عسلامة", "لاباس", "لازمني", "البارح", "نخدم",
 }
 FRENCH_WORDS = {
     "le", "la", "les", "des", "est", "une", "un", "pour", "quelle", "quelles", "quels", "comment",
@@ -30,7 +30,7 @@ FRENCH_WORDS = {
 
 
 def detect_language(text: str) -> str:
-    tokens = re.findall(r"[\w؀-ۿ']+", text.lower())
+    tokens = re.findall(r"[\w']+", text.lower())  # la virgule arabe « ، » n'est pas une lettre
     if not tokens:
         return "fr"
     tn_hits = sum(t in TUNISIAN_WORDS for t in tokens)

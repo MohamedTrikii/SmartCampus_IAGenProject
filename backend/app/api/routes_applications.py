@@ -24,7 +24,7 @@ from app.db.models_workflow import (
     Attachment,
     StatusHistory,
 )
-from app.domain.workflow import CANDIDAT, RESP_ENTRETIEN, RESPONSABLE, TransitionError, change_status
+from app.domain.workflow import CANDIDAT, RESP_ENTRETIEN, RESPONSABLE, TransitionError, change_status, record_candidate_activity
 from app.services.applications import create_application
 from app.services.candidate_profile import AcademicInfo, save_academic_info
 
@@ -394,6 +394,7 @@ def update_application_program(
             "PROGRAM_REQUIRED",
         )
     application.program_id = program_id
+    record_candidate_activity(application)
     db.commit()
     db.refresh(application)
     return _out(db, application)
@@ -419,6 +420,7 @@ def update_application_draft(
         application.draft_consent_given_at = datetime.now(timezone.utc)
         application.draft_consent_text_version = payload.consent_text_version
     application.academic_data = payload.academic.model_dump(mode="json", exclude_none=True)
+    record_candidate_activity(application)
     db.commit()
     db.refresh(application)
     return _application_draft_out(db, application)
@@ -475,6 +477,7 @@ async def upload_application_attachment(
         size_bytes=len(content),
     )
     db.add(attachment)
+    record_candidate_activity(application)
     db.flush()
     path = Path(settings.upload_dir) / storage_path
     try:
@@ -532,6 +535,7 @@ def delete_application_attachment(reference: str, attachment_id: int, db: DbDep,
         raise ApiError(status.HTTP_404_NOT_FOUND, "Pièce introuvable.", "DOCUMENT_NOT_FOUND")
     path = _application_attachment_path(attachment)
     db.delete(attachment)
+    record_candidate_activity(application)
     db.commit()
     path.unlink(missing_ok=True)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

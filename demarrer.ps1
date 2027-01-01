@@ -8,6 +8,7 @@
   .\demarrer.ps1 -Fake              # LLM simulé : réponses instantanées, idéal pour montrer l'interface
   .\demarrer.ps1 -Gpu               # active le GPU NVIDIA pour Ollama (docker-compose.gpu.yml)
   .\demarrer.ps1 -Rag               # le chat cite les documents officiels (modèle E5 : environ 2 Go de mémoire en plus)
+  .\demarrer.ps1 -Voix              # message vocal dans le chat (Whisper, téléchargé au premier message : environ 750 Mo)
   .\demarrer.ps1 -Synchro           # relance la synchronisation du catalogue depuis les sites officiels
   .\demarrer.ps1 -Arreter           # arrête tous les services (les données sont conservées)
 #>
@@ -16,6 +17,7 @@ param(
     [switch]$Fake,
     [switch]$Gpu,
     [switch]$Rag,
+    [switch]$Voix,
     [switch]$Synchro,
     [switch]$Arreter
 )
@@ -93,6 +95,12 @@ if (-not (Test-Path ".env")) {
 if ($Rag) {
     Set-EnvValue "INSTALL_RAG" "true"
     Write-Ok "Recherche dans les documents officiels activée (INSTALL_RAG=true, conservé dans .env)."
+}
+
+if ($Voix) {
+    Set-EnvValue "INSTALL_AUDIO" "true"
+    Set-EnvValue "STT_PROVIDER" "local"
+    Write-Ok "Message vocal activé (STT_PROVIDER=local, conservé dans .env)."
 }
 
 # ------------------------------------------------------------------ 3. services
