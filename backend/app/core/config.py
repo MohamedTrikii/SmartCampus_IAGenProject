@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     rag_top_k: int = 20
     rag_min_score: float = 0.65
     rag_max_sources: int = 5
+    rag_max_other_schools: int = 3  # question sans école nommée : passages de l'ISB, de l'ISA et de 2I2S au plus
     # passages ignorés sous cette longueur (« INTRANET », titres seuls) : ils captaient les questions (SA-58)
     rag_min_chunk_chars: int = 100
     # PDF officiel déposé : indexé aussitôt en arrière-plan (SA-94) ; False = seulement à la demande

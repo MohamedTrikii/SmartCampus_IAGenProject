@@ -388,3 +388,85 @@ def test_new_extractor_version_rereads_unchanged_pages(db, web, monkeypatch):
     monkeypatch.setattr("app.scraping.extractor.EXTRACTOR_VERSION", 999)
     assert sync(db, web).stats["IIT"]["updated"] == 3
     assert sync(db, web).stats["IIT"]["unchanged"] == 3
+
+
+# ---------------------------------------------------------------- ISB, ISA, 2I2S (pages réelles du 2027-01-01)
+ISB, ISA, SANTE = get_site("ISB"), get_site("ISA"), get_site("2I2S")
+ISB_PAGES = {
+    "https://isb.tn/": "isb/reel/accueil.html",
+    "https://isb.tn/business-economics-2/": "isb/reel/business-economics.html",
+    "https://isb.tn/droit-prive-2/": "isb/reel/droit-prive.html",
+    "https://isb.tn/licence-gestion-2019/": "isb/reel/gestion-ancienne.html",  # page /__trashed/, absente du menu
+}
+
+
+def site_web(pages):
+    """Site simulé : plan du site + pages réelles ; tout le reste répond 404."""
+    base = next(iter(pages))
+    sitemap = "".join(f"<url><loc>{u}</loc></url>" for u in pages)
+    content = {u: (200, reel(f)) for u, f in pages.items()} | {base + "sitemap.xml": (200, sitemap)}
+    return lambda url: content.get(url, (404, ""))
+
+
+def test_real_isb_pages_give_bac_sections_duration_and_language():
+    p = extract_program(ISB, "https://isb.tn/business-economics-2/", reel("isb/reel/business-economics.html"), TODAY)
+    assert (p.level, p.duration_years, p.language) == ("licence", 3, "Français")
+    assert p.bac_sections == ["Économie et gestion", "Mathématiques", "Sciences expérimentales"]
+    droit = extract_program(ISB, "https://isb.tn/droit-prive-2/", reel("isb/reel/droit-prive.html"), TODAY)
+    assert droit.bac_sections == ["Lettres", "Économie et gestion", "Mathématiques", "Sciences expérimentales", "Technique",
+                                  "Informatique"]
+    assert "baccalauréat en Lettres" in droit.conditions_notes[:150]  # la phrase utile au responsable vient d'abord
+
+
+def test_real_2i2s_page_lists_eligible_baccalaureates():
+    p = extract_program(SANTE, "https://2i2s.tn/formation/licence-sciences-infirmieres/",
+                        reel("2i2s/reel/sciences-infirmieres.html"), TODAY)
+    assert (p.name, p.level, p.duration_years) == ("Licence en Sciences Infirmières", "licence", 3)
+    assert p.bac_sections == ["Sciences expérimentales", "Mathématiques", "Sport", "Lettres"]
+    assert "sous réserve d'une option" in p.conditions_notes
+    assert p.fees == []  # « Sur demande » : aucun montant inventé
+
+
+def test_bac_sentence_without_sections_gives_nothing():
+    text = "Les candidats doivent être titulaires d’un baccalauréat et disposer d’un bon niveau en mathématiques et en anglais."
+    assert extract_bac_sections(text) == []
+    assert extract_duration("Cette formation universitaire de trois ans, dispensée en français") == 3
+
+
+def test_only_programs_of_the_site_menu_are_offered(db):
+    run = run_sync(db, [ISB], site_web(ISB_PAGES), today=TODAY)
+    codes = {c["code"] for c in run.changes if c["action"] == "creee"}
+    assert codes == {"ISB-BUSINESS-ECONOMICS", "ISB-DROIT-PRIVE"}
+    # la page oubliée n'entre pas non plus dans les documents que le chat peut citer
+    assert db.scalar(select(OfficialDocument).where(OfficialDocument.source_url.contains("gestion-2019"))) is None
+
+
+def test_isa_and_2i2s_menu_link_to_their_program(db):
+    architecture = "https://isa.tn/formation-en-architecture-en-tunisie-cursus-diplome-isa-sfax/"
+    isa = run_sync(db, [ISA], site_web({"https://isa.tn/": "isa/reel/accueil.html", architecture: "isa/reel/architecture.html",
+                                        "https://isa.tn/genie-mecanique/": "isa/reel/genie-mecanique.html"}), today=TODAY)
+    assert [c["url"] for c in isa.changes] == [architecture]  # le génie mécanique y décrit l'IIT
+    infirmier = "https://2i2s.tn/formation/licence-sciences-infirmieres/"
+    sante = run_sync(db, [SANTE], site_web({"https://2i2s.tn/": "2i2s/reel/accueil.html",
+                                            infirmier: "2i2s/reel/sciences-infirmieres.html"}), today=TODAY)
+    assert [c["url"] for c in sante.changes] == [infirmier]
+    assert not allowed_url("https://2i2s.tn/public/formation/licence-sciences-infirmieres/", SANTE)
+
+
+def test_program_removed_from_the_menu_is_deactivated(db):
+    web = site_web(ISB_PAGES)
+    run_sync(db, [ISB], web, today=TODAY)
+    home = reel("isb/reel/accueil.html").replace("droit-prive-2", "autre-page")
+    run = run_sync(db, [ISB], lambda u: (200, home) if u == "https://isb.tn/" else web(u), today=TODAY)
+    [change] = [c for c in run.changes if c["action"] == "desactivee"]
+    assert (change["code"], change["raison"]) == ("ISB-DROIT-PRIVE", "absente du menu du site")
+
+
+def test_unreadable_menu_changes_nothing(db):
+    web = site_web(ISB_PAGES)
+    run_sync(db, [ISB], web, today=TODAY)
+    for home in ((503, ""), (200, "<html><body><h1>Maintenance</h1></body></html>")):
+        run = run_sync(db, [ISB], lambda u: home if u == "https://isb.tn/" else web(u), today=TODAY)
+        assert run.changes == [] and run.status == "partial"
+        assert any("menu du site illisible" in e for e in run.errors)
+        assert db.scalar(select(Program).where(Program.code == "ISB-DROIT-PRIVE")).is_active is True

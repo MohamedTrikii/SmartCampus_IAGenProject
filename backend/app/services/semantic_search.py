@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import OfficialDocument, RagChunk
+from app.domain.schools import from_another_school, named_schools, sites_to_ignore
 
 log = logging.getLogger("smartcampus.rag.search")
 
@@ -100,8 +101,11 @@ class SemanticSearchService:
         return vector
 
     @staticmethod
-    def candidate_statement(vector: list[float]):
-        """Construit la requête avec les règles de publication côté base (l'expiration est vérifiée ensuite)."""
+    def candidate_statement(vector: list[float], ignored_sites: list[str]):
+        """Construit la requête avec les règles de publication côté base (l'expiration est vérifiée ensuite).
+
+        `ignored_sites` : sites des écoles dont la question ne parle pas. Un PDF déposé (sans adresse) reste cherché.
+        """
         metadata = RagChunk.chunk_metadata
         status = metadata["status"].as_string()
         archived = metadata["archived"].as_boolean()
@@ -126,18 +130,20 @@ class SemanticSearchService:
                 or_(archived.is_(None), archived.is_(False)),
                 or_(deleted.is_(None), deleted.is_(False)),
                 distance <= 1.0 - settings.rag_min_score,
+                *(or_(OfficialDocument.source_url.is_(None),
+                      OfficialDocument.source_url.not_like(f"%://{site}/%")) for site in ignored_sites),
             )
             .order_by(distance)
             .limit(settings.rag_top_k)
         )
 
-    def _fetch_candidates(self, vector: list[float]):
-        return self.db.execute(self.candidate_statement(vector)).all()
+    def _fetch_candidates(self, vector: list[float], ignored_sites: list[str]):
+        return self.db.execute(self.candidate_statement(vector, ignored_sites)).all()
 
     def search(self, question: str, *, limit: int | None = None) -> list[SearchPassage]:
         vector = self._embed_query(question)
         try:
-            rows = self._fetch_candidates(vector)
+            rows = self._fetch_candidates(vector, sites_to_ignore(question))
         except SQLAlchemyError as exc:
             log.error("Échec d'accès à la base vectorielle (%s)", type(exc).__name__)
             raise SemanticSearchUnavailable("La recherche documentaire est temporairement indisponible.") from exc
@@ -165,6 +171,8 @@ class SemanticSearchService:
 
         candidates.sort(key=lambda passage: passage.score, reverse=True)
         unique: list[SearchPassage] = []
+        # sans école nommée, les autres sites ne prennent pas toutes les places : l'IIT doit rester visible
+        others_left = None if named_schools(question) else settings.rag_max_other_schools
         seen_hashes: set[str] = set()
         for passage in candidates:
             normalized = _normalized_text(passage.text)
@@ -184,6 +192,10 @@ class SemanticSearchService:
             )
             if duplicate:
                 continue
+            if others_left is not None and from_another_school(passage.url):
+                if others_left <= 0:
+                    continue
+                others_left -= 1
             seen_hashes.add(digest)
             unique.append(passage)
         return unique[: max(0, limit if limit is not None else settings.rag_max_sources)]

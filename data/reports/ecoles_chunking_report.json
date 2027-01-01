@@ -1,0 +1,466 @@
+{
+  "average_chunk_size_tokens": 241.25757575757575,
+  "chunks_below_configured_minimum": 10,
+  "chunks_per_document": {
+    "051c238059f93d183af55de21ddb3239efa929469cc3d84c346700b81f91db18": 1,
+    "0979d433e3aef81988dfe5f29f887bff5e69f99483356dd15ecc132562aca68b": 3,
+    "0d5ed6facfe64f8f37fceb6d767c5e655bf1c4c27fa793402bacf685bdd381a0": 2,
+    "1bdf6881083039cc33710bc0887a2ab647c77e0d953cd7d01a350108c86919c2": 2,
+    "1d258f0e194ab42fc75affd3cea11d19d3dd0e0edf321beb047a9a05b2f4675a": 1,
+    "2587d4234a4e094b91100028818f474623330846cc3bc26481c1a0e33107f7d5": 1,
+    "2d185fcfd394b0231af36f804727be1f9fc3bc3fe049d394a97dc632416f71a4": 7,
+    "315baeb891e9b606959ffc98a45d894c162035d1c531f11dda60f78e6aa0275a": 2,
+    "3275be0a95b653fd26730f6af740a75a34628ef6d4e9499a07c323cdbbbdd9ae": 1,
+    "334fc1f9d1e17ceaa3ac95a3266aa9e91dfc92f498653e42586e30d65af365c8": 6,
+    "37cb89a94564785e318f9edd8e2c35525cafb39a2c2c123027596865c8803f89": 6,
+    "39b5d608843b963390c9c02221f271c0de4c3810030caaa0839ea404f68f8ba4": 3,
+    "4a54ce2570a342af85841c127d2b1cb001707dd9cee5d4a315eafe9f5fed1d2b": 6,
+    "5aa73664e126288b11295a0a72310f2506cac9f598475264cb12f5957dc0026b": 3,
+    "69dd34bd920441ed871a00b873308eac0b460e09d469ea04105bb0e45f1786f1": 7,
+    "735ad3c9a6aa5d133fd4ec98e682a143cd4b3182bf643feac11258bece9b297e": 3,
+    "784f863b2cec9622aa7f69aa8cb914e09590c8b44b1bf5c6273fd64bea4db37e": 2,
+    "795d780eb4b6f6c59d7515b41f10af4d5f9a7caf67a5bcece8561151fe60c422": 1,
+    "81ceb6c931242bf808c4829e1ebc39f23f9a9a47baefa91006590ff11972578b": 3,
+    "87f58817d8046f2740647368df377b226593a9a54cbd41355a1712f9d52edc11": 2,
+    "89388443f23b8ad62f498719398c73c8fc442e35eb9083152b1826bcdf56f7ce": 3,
+    "9ff034c89615447afaf1c0847de617bed55e476df4ea56152691773f4919e9cb": 3,
+    "aa82b8e10cb143b4260c3eb16cde1e00ca8938b07b5802d03d505bf9e88180da": 4,
+    "b246eda8ca9d140a82bbff726ef116777af4eb691ae29decfae49ade374cf863": 9,
+    "b248e960ce8e98ae1ab0fdbd04e36f7ee1aee2f9e4897cfc4b99cdf5625cd0e5": 3,
+    "b80d245352d45d4f2ef250c9b4fbca677b0750679978449bc50665282ca244ae": 9,
+    "c0fd675735fc805ec55b42c3fbb6a8937e8800efb89d12608a1d99aca3973b63": 3,
+    "c201240cac4894f42f695eec75d329335966c63c916cb982d851593dffa66703": 3,
+    "c325f903f46663e2409cb587f89c6b474bcfc2f8b86d28f0a205d3d06ffdfa0f": 2,
+    "c44e3aa033a0af1da67efe140eaf3cc132528ac760fd322ff698f8b99341f827": 1,
+    "d3c776d7cbaa5ca6e1f636d41126833a7a719e377036eac41ce4319b58d735d2": 2,
+    "d4f3e245f5157c4d7bbb209a9e379922ab44a2bf7ff6ed3a70be3155216d60d1": 3,
+    "d5c88e164ffb05c10c2c99423c09b7d4c48fda176dbe39e4b6f41ef4cec522f7": 1,
+    "d993f2f8b4739fa2d17ceb7803d3f47ea4b259c548e96899ab40f3d06b13063e": 1,
+    "e5092bd1244e37b8bf9b62e9db0cdc96a91cd3af14a8cc2f13ccf18303dd271c": 11,
+    "ed4e74a7a32c2a8721c574f4768afc419a97744674bd3f20027a4cbca4edf385": 3,
+    "f4ee85e97c7e12e50338ce9a9edb151672bb8362abef75f2beb25ec6aaff77b6": 2,
+    "f707e9653f7b03fc2992697396432eb49860be8f96f280e0ea90b7c06cd407e4": 3,
+    "f9012d6034e9ce1e7c0b03de0f41ec41605f5d06542e07551d19026eef71ebc6": 3,
+    "fbc4f6c887ed5a93b81437bd156231547e3721275a9723592a77675719b558c9": 1
+  },
+  "chunks_per_document_summary": {
+    "average": 3.3,
+    "maximum": 11,
+    "minimum": 1
+  },
+  "configuration": {
+    "chunk_overlap_tokens": 120,
+    "chunk_size_tokens": 700,
+    "max_chunk_size_tokens": 700,
+    "min_chunk_size_tokens": 40,
+    "tokenizer": "tiktoken:cl100k_base"
+  },
+  "document_metadata_for_chunks": {
+    "051c238059f93d183af55de21ddb3239efa929469cc3d84c346700b81f91db18": {
+      "title": "Nos formations — 2I2S",
+      "url": "https://2i2s.tn/formation/"
+    },
+    "0979d433e3aef81988dfe5f29f887bff5e69f99483356dd15ecc132562aca68b": {
+      "title": "Mastère Marketing Digital en Tunisie — ISB",
+      "url": "https://isb.tn/mmd/"
+    },
+    "0d5ed6facfe64f8f37fceb6d767c5e655bf1c4c27fa793402bacf685bdd381a0": {
+      "title": "Admission en architecture en Tunisie — ISA",
+      "url": "https://isa.tn/admission-architecture-en-tunisie/"
+    },
+    "1bdf6881083039cc33710bc0887a2ab647c77e0d953cd7d01a350108c86919c2": {
+      "title": "Politique qualité — 2I2S",
+      "url": "https://2i2s.tn/universite/politique-qualite/"
+    },
+    "1d258f0e194ab42fc75affd3cea11d19d3dd0e0edf321beb047a9a05b2f4675a": {
+      "title": "Nous-Contacter — ISA",
+      "url": "https://isa.tn/contact/"
+    },
+    "2587d4234a4e094b91100028818f474623330846cc3bc26481c1a0e33107f7d5": {
+      "title": "Contact — ISB",
+      "url": "https://isb.tn/contact/"
+    },
+    "2d185fcfd394b0231af36f804727be1f9fc3bc3fe049d394a97dc632416f71a4": {
+      "title": "Mastère Finance d’Entreprise & Ingénierie Financière — ISB",
+      "url": "https://isb.tn/program-minf/"
+    },
+    "315baeb891e9b606959ffc98a45d894c162035d1c531f11dda60f78e6aa0275a": {
+      "title": "École d'architecture en Tunisie — ISA",
+      "url": "https://isa.tn/iit/"
+    },
+    "3275be0a95b653fd26730f6af740a75a34628ef6d4e9499a07c323cdbbbdd9ae": {
+      "title": "Bibliothèque — 2I2S",
+      "url": "https://2i2s.tn/vie-estudiantine/bibliotheque/"
+    },
+    "334fc1f9d1e17ceaa3ac95a3266aa9e91dfc92f498653e42586e30d65af365c8": {
+      "title": "Formation en architecture en Tunisie — ISA",
+      "url": "https://isa.tn/formation-en-architecture-en-tunisie-cursus-diplome-isa-sfax/"
+    },
+    "37cb89a94564785e318f9edd8e2c35525cafb39a2c2c123027596865c8803f89": {
+      "title": "Vie étudiante à l’ISB Sfax : activités et événements — ISB",
+      "url": "https://isb.tn/vie-estudiantine/"
+    },
+    "39b5d608843b963390c9c02221f271c0de4c3810030caaa0839ea404f68f8ba4": {
+      "title": "Master of Science in Finance en Tunisie — ISB",
+      "url": "https://isb.tn/program-msf/"
+    },
+    "4a54ce2570a342af85841c127d2b1cb001707dd9cee5d4a315eafe9f5fed1d2b": {
+      "title": "Formation Langues en Tunisie — ISB",
+      "url": "https://isb.tn/language-lounge/"
+    },
+    "5aa73664e126288b11295a0a72310f2506cac9f598475264cb12f5957dc0026b": {
+      "title": "Licence Droit des Affaires en Tunisie — ISB",
+      "url": "https://isb.tn/droit-des-affaires-2/"
+    },
+    "69dd34bd920441ed871a00b873308eac0b460e09d469ea04105bb0e45f1786f1": {
+      "title": "Centre de Carrière ISB — ISB",
+      "url": "https://isb.tn/pcp/"
+    },
+    "735ad3c9a6aa5d133fd4ec98e682a143cd4b3182bf643feac11258bece9b297e": {
+      "title": "Nos valeurs — 2I2S",
+      "url": "https://2i2s.tn/universite/valeurs/"
+    },
+    "784f863b2cec9622aa7f69aa8cb914e09590c8b44b1bf5c6273fd64bea4db37e": {
+      "title": "Licence Business Intelligence en Tunisie — ISB",
+      "url": "https://isb.tn/business-intelligence/"
+    },
+    "795d780eb4b6f6c59d7515b41f10af4d5f9a7caf67a5bcece8561151fe60c422": {
+      "title": "Espace Étudiant ISB — ISB",
+      "url": "https://isb.tn/espace-etudiant/"
+    },
+    "81ceb6c931242bf808c4829e1ebc39f23f9a9a47baefa91006590ff11972578b": {
+      "title": "Nos Activités — ISA",
+      "url": "https://isa.tn/vie-etudiante/"
+    },
+    "87f58817d8046f2740647368df377b226593a9a54cbd41355a1712f9d52edc11": {
+      "title": "Bourses et aides financières — 2I2S",
+      "url": "https://2i2s.tn/admission/bourse/"
+    },
+    "89388443f23b8ad62f498719398c73c8fc442e35eb9083152b1826bcdf56f7ce": {
+      "title": "Master Marketing Digital en anglais en Tunisie — ISB",
+      "url": "https://isb.tn/mmd-en/"
+    },
+    "9ff034c89615447afaf1c0847de617bed55e476df4ea56152691773f4919e9cb": {
+      "title": "MBA en Tunisie — ISB",
+      "url": "https://isb.tn/program-mba/"
+    },
+    "aa82b8e10cb143b4260c3eb16cde1e00ca8938b07b5802d03d505bf9e88180da": {
+      "title": "Nos programmes de licences — ISB",
+      "url": "https://isb.tn/licences-program/"
+    },
+    "b246eda8ca9d140a82bbff726ef116777af4eb691ae29decfae49ade374cf863": {
+      "title": "OUR PHILOSOPHY — ISB",
+      "url": "https://isb.tn/isb/"
+    },
+    "b248e960ce8e98ae1ab0fdbd04e36f7ee1aee2f9e4897cfc4b99cdf5625cd0e5": {
+      "title": "Licence Gestion en Tunisie — ISB",
+      "url": "https://isb.tn/lng/"
+    },
+    "b80d245352d45d4f2ef250c9b4fbca677b0750679978449bc50665282ca244ae": {
+      "title": "Programme d’Échange International en Tunisie — ISB",
+      "url": "https://isb.tn/international/"
+    },
+    "c0fd675735fc805ec55b42c3fbb6a8937e8800efb89d12608a1d99aca3973b63": {
+      "title": "Inscription — 2I2S",
+      "url": "https://2i2s.tn/admission/inscription/"
+    },
+    "c201240cac4894f42f695eec75d329335966c63c916cb982d851593dffa66703": {
+      "title": "Licence Droit Privé en Tunisie — ISB",
+      "url": "https://isb.tn/droit-prive-2/"
+    },
+    "c325f903f46663e2409cb587f89c6b474bcfc2f8b86d28f0a205d3d06ffdfa0f": {
+      "title": "Licence Business Administration en Tunisie — ISB",
+      "url": "https://isb.tn/program-lba/"
+    },
+    "c44e3aa033a0af1da67efe140eaf3cc132528ac760fd322ff698f8b99341f827": {
+      "title": "Pré-inscription 2025-2026 — ISB",
+      "url": "https://isb.tn/pre-inscription/"
+    },
+    "d3c776d7cbaa5ca6e1f636d41126833a7a719e377036eac41ce4319b58d735d2": {
+      "title": "Procédure et frais d'inscription — 2I2S",
+      "url": "https://2i2s.tn/admission/procedure-et-frais/"
+    },
+    "d4f3e245f5157c4d7bbb209a9e379922ab44a2bf7ff6ed3a70be3155216d60d1": {
+      "title": "Licence Business Economics en Tunisie — ISB",
+      "url": "https://isb.tn/business-economics-2/"
+    },
+    "d5c88e164ffb05c10c2c99423c09b7d4c48fda176dbe39e4b6f41ef4cec522f7": {
+      "title": "Pré-inscription en ligne — 2I2S",
+      "url": "https://2i2s.tn/preinscription/"
+    },
+    "d993f2f8b4739fa2d17ceb7803d3f47ea4b259c548e96899ab40f3d06b13063e": {
+      "title": "Nos programmes de Master — ISB",
+      "url": "https://isb.tn/program/"
+    },
+    "e5092bd1244e37b8bf9b62e9db0cdc96a91cd3af14a8cc2f13ccf18303dd271c": {
+      "title": "Licence en Sciences Infirmières — 2I2S",
+      "url": "https://2i2s.tn/formation/licence-sciences-infirmieres/"
+    },
+    "ed4e74a7a32c2a8721c574f4768afc419a97744674bd3f20027a4cbca4edf385": {
+      "title": "Mastère Droit des Affaires en Tunisie — ISB",
+      "url": "https://isb.tn/master-in-business-law-english/"
+    },
+    "f4ee85e97c7e12e50338ce9a9edb151672bb8362abef75f2beb25ec6aaff77b6": {
+      "title": "Guide Étudiants & Règlement Intérieur — 2I2S",
+      "url": "https://2i2s.tn/admission/guide-etudiants-reglement-interieur/"
+    },
+    "f707e9653f7b03fc2992697396432eb49860be8f96f280e0ea90b7c06cd407e4": {
+      "title": "Mastère Professionnel En Comptabilité — ISB",
+      "url": "https://isb.tn/program-mpc/"
+    },
+    "f9012d6034e9ce1e7c0b03de0f41ec41605f5d06542e07551d19026eef71ebc6": {
+      "title": "Missions & Visions — 2I2S",
+      "url": "https://2i2s.tn/universite/missions-visions/"
+    },
+    "fbc4f6c887ed5a93b81437bd156231547e3721275a9723592a77675719b558c9": {
+      "title": "Cellule d'écoute — 2I2S",
+      "url": "https://2i2s.tn/vie-estudiantine/cellule-ecoute/"
+    }
+  },
+  "documents_without_chunks": [],
+  "duplicate_chunk_groups_merged": 0,
+  "duplicate_chunks_removed": 0,
+  "input_path": "data\\ecoles_documents.json",
+  "maximum_chunk_size_tokens": 699,
+  "minimum_chunk_size_tokens": 4,
+  "minimum_chunk_size_tokens_configured": 40,
+  "token_distribution": {
+    "buckets": {
+      "1-99": 47,
+      "100-299": 45,
+      "300-499": 15,
+      "500-699": 25,
+      "700+": 0
+    },
+    "counts": [
+      336,
+      366,
+      160,
+      89,
+      47,
+      59,
+      42,
+      78,
+      71,
+      225,
+      140,
+      45,
+      41,
+      53,
+      461,
+      34,
+      572,
+      31,
+      629,
+      208,
+      39,
+      693,
+      207,
+      41,
+      613,
+      331,
+      45,
+      617,
+      454,
+      184,
+      58,
+      651,
+      213,
+      60,
+      651,
+      207,
+      67,
+      639,
+      466,
+      40,
+      459,
+      156,
+      70,
+      107,
+      696,
+      675,
+      48,
+      697,
+      227,
+      62,
+      623,
+      219,
+      69,
+      680,
+      349,
+      8,
+      699,
+      434,
+      272,
+      676,
+      348,
+      75,
+      94,
+      286,
+      108,
+      692,
+      602,
+      226,
+      4,
+      65,
+      124,
+      71,
+      114,
+      108,
+      16,
+      238,
+      368,
+      164,
+      58,
+      74,
+      412,
+      639,
+      478,
+      128,
+      55,
+      60,
+      500,
+      629,
+      7,
+      360,
+      467,
+      685,
+      506,
+      139,
+      677,
+      673,
+      173,
+      158,
+      105,
+      146,
+      180,
+      152,
+      45,
+      100,
+      107,
+      501,
+      156,
+      61,
+      110,
+      91,
+      155,
+      111,
+      157,
+      110,
+      45,
+      225,
+      61,
+      31,
+      237,
+      40,
+      29,
+      43,
+      47,
+      30,
+      106,
+      46,
+      132,
+      127,
+      129,
+      214,
+      202,
+      45
+    ]
+  },
+  "tokenizer": "tiktoken:cl100k_base",
+  "total_chunks": 132,
+  "total_documents": 40,
+  "undersized_chunk_exceptions": [
+    {
+      "chunk_id": "784f863b2cec9622aa7f69aa8cb914e09590c8b44b1bf5c6273fd64bea4db37e-chunk-00000",
+      "document_id": "784f863b2cec9622aa7f69aa8cb914e09590c8b44b1bf5c6273fd64bea4db37e",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Prérequis : Bac",
+      "title": "Licence Business Intelligence en Tunisie — ISB",
+      "token_count": 34,
+      "url": "https://isb.tn/business-intelligence/"
+    },
+    {
+      "chunk_id": "b248e960ce8e98ae1ab0fdbd04e36f7ee1aee2f9e4897cfc4b99cdf5625cd0e5-chunk-00000",
+      "document_id": "b248e960ce8e98ae1ab0fdbd04e36f7ee1aee2f9e4897cfc4b99cdf5625cd0e5",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Licence Nationale En Gestion",
+      "title": "Licence Gestion en Tunisie — ISB",
+      "token_count": 31,
+      "url": "https://isb.tn/lng/"
+    },
+    {
+      "chunk_id": "d4f3e245f5157c4d7bbb209a9e379922ab44a2bf7ff6ed3a70be3155216d60d1-chunk-00000",
+      "document_id": "d4f3e245f5157c4d7bbb209a9e379922ab44a2bf7ff6ed3a70be3155216d60d1",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Licence Business Economics en Tunisie — ISB",
+      "title": "Licence Business Economics en Tunisie — ISB",
+      "token_count": 39,
+      "url": "https://isb.tn/business-economics-2/"
+    },
+    {
+      "chunk_id": "37cb89a94564785e318f9edd8e2c35525cafb39a2c2c123027596865c8803f89-chunk-00000",
+      "document_id": "37cb89a94564785e318f9edd8e2c35525cafb39a2c2c123027596865c8803f89",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Accueil",
+      "title": "Vie étudiante à l’ISB Sfax : activités et événements — ISB",
+      "token_count": 8,
+      "url": "https://isb.tn/vie-estudiantine/"
+    },
+    {
+      "chunk_id": "4a54ce2570a342af85841c127d2b1cb001707dd9cee5d4a315eafe9f5fed1d2b-chunk-00000",
+      "document_id": "4a54ce2570a342af85841c127d2b1cb001707dd9cee5d4a315eafe9f5fed1d2b",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Formation Langues en Tunisie — ISB",
+      "title": "Formation Langues en Tunisie — ISB",
+      "token_count": 4,
+      "url": "https://isb.tn/language-lounge/"
+    },
+    {
+      "chunk_id": "b80d245352d45d4f2ef250c9b4fbca677b0750679978449bc50665282ca244ae-chunk-00000",
+      "document_id": "b80d245352d45d4f2ef250c9b4fbca677b0750679978449bc50665282ca244ae",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "INTERNATIONAL",
+      "title": "Programme d’Échange International en Tunisie — ISB",
+      "token_count": 16,
+      "url": "https://isb.tn/international/"
+    },
+    {
+      "chunk_id": "0d5ed6facfe64f8f37fceb6d767c5e655bf1c4c27fa793402bacf685bdd381a0-chunk-00000",
+      "document_id": "0d5ed6facfe64f8f37fceb6d767c5e655bf1c4c27fa793402bacf685bdd381a0",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Admission en architecture en Tunisie — ISA",
+      "title": "Admission en architecture en Tunisie — ISA",
+      "token_count": 7,
+      "url": "https://isa.tn/admission-architecture-en-tunisie/"
+    },
+    {
+      "chunk_id": "735ad3c9a6aa5d133fd4ec98e682a143cd4b3182bf643feac11258bece9b297e-chunk-00000",
+      "document_id": "735ad3c9a6aa5d133fd4ec98e682a143cd4b3182bf643feac11258bece9b297e",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Nos valeurs — 2I2S",
+      "title": "Nos valeurs — 2I2S",
+      "token_count": 31,
+      "url": "https://2i2s.tn/universite/valeurs/"
+    },
+    {
+      "chunk_id": "f9012d6034e9ce1e7c0b03de0f41ec41605f5d06542e07551d19026eef71ebc6-chunk-00000",
+      "document_id": "f9012d6034e9ce1e7c0b03de0f41ec41605f5d06542e07551d19026eef71ebc6",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Missions & Visions",
+      "title": "Missions & Visions — 2I2S",
+      "token_count": 29,
+      "url": "https://2i2s.tn/universite/missions-visions/"
+    },
+    {
+      "chunk_id": "1bdf6881083039cc33710bc0887a2ab647c77e0d953cd7d01a350108c86919c2-chunk-00000",
+      "document_id": "1bdf6881083039cc33710bc0887a2ab647c77e0d953cd7d01a350108c86919c2",
+      "reason": "The source section is shorter than the configured minimum; it was retained rather than dropped or padded with invented text.",
+      "section_title": "Politique qualité — 2I2S",
+      "title": "Politique qualité — 2I2S",
+      "token_count": 30,
+      "url": "https://2i2s.tn/universite/politique-qualite/"
+    }
+  ],
+  "undersized_chunk_policy": "Short source sections are retained when they cannot be combined without exceeding the maximum chunk size."
+}

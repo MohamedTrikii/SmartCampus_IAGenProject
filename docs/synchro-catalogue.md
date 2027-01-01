@@ -88,16 +88,32 @@ python -m scripts.sync_sites --use-llm          # compléter avec le LLM (valeur
    - un site sans aucune page lisible (ISB) ou sans formation reconnue est signalé dans le journal (`partial`).
 3. Synchronisation réelle : 24 formations créées ; un 2ᵉ passage donne 24 « inchangées » (idempotent).
 
+## Le menu du site fait foi (ISB, ISA, 2I2S, 01/01/2027)
+
+Ces sites gardent en ligne des pages oubliées : brouillons (`/__trashed/`), anciennes versions (`…-old/`), formations
+de l'IIT recopiées sur isa.tn, site 2I2S en double sous `/public/`. Avec `menu_only=True` (`sources.py`) :
+
+- une formation n'est créée que si sa page est liée depuis l'accueil ; les autres ne sont pas non plus citées par le chat ;
+- une formation retirée du menu est désactivée, sauf si le menu est illisible ou si plus aucune formation n'est
+  reconnue : dans ce cas rien ne change et le journal le signale ;
+- `stale_url_parts` liste les adresses périmées à ne jamais lire.
+
+Résultat sur les vrais sites : 13 formations à l'ISB, 1 à l'ISA, 1 à 2I2S, soit exactement les menus.
+
+Le chatbot lit ces mêmes pages du menu : voir `rag-recherche-reponse.md`, partie 9.
+
 ## Limites connues
 
-- **ISB** : protection anti-robot. Aucune donnée n'est récupérée ni inventée. Solutions à étudier au sprint 2 :
-  demander à l'ISB un export (ou l'autorisation du robot), sinon saisie dans `data/catalogue.json` avec `source_url`.
-- La **durée** des licences et du cycle ingénieur n'est pas écrite sur iit.tn : elle reste vide (affichée « non précisée »).
+- **ISB** : le site bloquait le robot en novembre 2026 ; il répond depuis le 01/01/2027. S'il se ferme à nouveau, la
+  synchronisation le signale et ne modifie rien.
+- **Conditions de bac** publiées pour une partie des formations seulement : 2 licences sur 6 à l'ISB, la licence de
+  2I2S ; aucune section précisée pour l'architecture (ISA).
+- La **durée** des licences et du cycle ingénieur n'est pas écrite sur iit.tn (elle l'est sur les trois autres sites) : elle reste vide (affichée « non précisée »).
 - Les pages en prose (ex. génie mécanique) n'ont pas de liste de débouchés : le champ reste vide ; certaines listes
   contiennent des phrases longues ou un intertitre (ex. « Perspectives » sur isa.tn).
 - Une page listant plusieurs formations (ex. « Mastère », « Mastères ») produit **une seule** fiche.
 - Les frais de l'ISA et de 2I2S ne sont pas affichés sur leurs pages de formation.
-- Les pages IIT et ISA décrivent les mêmes filières de génie : les deux établissements apparaissent (codes distincts).
+- L'architecture apparaît deux fois : sur iit.tn et sur isa.tn (codes distincts).
 
 ## Améliorer l'extracteur
 

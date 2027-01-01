@@ -1,0 +1,161 @@
+{
+  "cleaning": {
+    "characters_after": 119984,
+    "characters_before": 120165,
+    "cleaned_documents": 40,
+    "detected_repetitive_html_lines": [
+      "120",
+      "15 septembre",
+      "180",
+      "a propos",
+      "admission",
+      "anglais",
+      "brochure",
+      "crédit",
+      "date début :octobre",
+      "date limite d'inscription",
+      "durée : 2 ans",
+      "découvrez votre avenir avec l’isb",
+      "français",
+      "langue",
+      "prérequis : licence"
+    ],
+    "documents_without_content_after_cleaning": [],
+    "duplicate_document_groups_removed": 1,
+    "duplicate_records_removed": 1,
+    "input_records": 41,
+    "records_without_nonempty_text": 0,
+    "removed_line_occurrences": {},
+    "repeated_html_blocks_removed": [],
+    "short_documents_after_cleaning": []
+  },
+  "input_path": "data\\ecoles_documents.json",
+  "inspection": {
+    "content_hash_text_conflicts": [],
+    "doc_type_distribution": {
+      "html": 41
+    },
+    "duplicate_content_hash_groups": [
+      {
+        "count": 2,
+        "key": "285d4af1f6a4b03949fdabf58d00a008c018c937262b8430cdbfe5b19a2eb216",
+        "record_indexes": [
+          21,
+          22
+        ]
+      }
+    ],
+    "duplicate_normalized_text_groups": [
+      {
+        "count": 2,
+        "key": "contactez-nous... 74 248 222 70 282 610 info@isb.ens.tn campus technopôle : route de tunis km 10, cité el ons technopôle de sfax facebook instagram x-twitter youtube linkedin whatsapp",
+        "record_indexes": [
+          21,
+          22
+        ]
+      }
+    ],
+    "duplicate_url_groups": [],
+    "excessive_whitespace_records": [],
+    "fields_present": [
+      "content_hash",
+      "doc_type",
+      "institution",
+      "language",
+      "scraped_at",
+      "source_date",
+      "text",
+      "title",
+      "url"
+    ],
+    "html_tag_artifacts": 0,
+    "invalid_record_details": [],
+    "invalid_records": 0,
+    "invalid_source_urls": [],
+    "language_distribution": {
+      "<missing>": 41
+    },
+    "missing_or_empty_fields": {
+      "content_hash": 0,
+      "doc_type": 0,
+      "language": 41,
+      "scraped_at": 0,
+      "source_date": 41,
+      "text": 0,
+      "title": 0,
+      "url": 0
+    },
+    "repetitive_html_lines": [
+      {
+        "document_count": 13,
+        "line": "découvrez votre avenir avec l’isb"
+      },
+      {
+        "document_count": 13,
+        "line": "crédit"
+      },
+      {
+        "document_count": 13,
+        "line": "langue"
+      },
+      {
+        "document_count": 13,
+        "line": "date limite d'inscription"
+      },
+      {
+        "document_count": 9,
+        "line": "a propos"
+      },
+      {
+        "document_count": 9,
+        "line": "brochure"
+      },
+      {
+        "document_count": 9,
+        "line": "admission"
+      },
+      {
+        "document_count": 8,
+        "line": "français"
+      },
+      {
+        "document_count": 7,
+        "line": "120"
+      },
+      {
+        "document_count": 6,
+        "line": "180"
+      },
+      {
+        "document_count": 6,
+        "line": "anglais"
+      },
+      {
+        "document_count": 6,
+        "line": "15 septembre"
+      },
+      {
+        "document_count": 6,
+        "line": "prérequis : licence"
+      },
+      {
+        "document_count": 6,
+        "line": "date début :octobre"
+      },
+      {
+        "document_count": 6,
+        "line": "durée : 2 ans"
+      }
+    ],
+    "text_character_count": {
+      "empty": 0,
+      "maximum": 10911,
+      "minimum": 178,
+      "shorter_than_threshold": 0,
+      "threshold": 100
+    },
+    "total_records": 41,
+    "unicode_replacement_characters": 0,
+    "valid_object_records": 41
+  }
+}

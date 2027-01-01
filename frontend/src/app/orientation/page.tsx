@@ -10,6 +10,7 @@ import {
   Evaluation,
   FIELD_LABELS,
   Filters,
+  INSTITUTIONS,
   LEVEL_LABELS,
   ProfileField,
   ProfileForm,
@@ -103,7 +104,7 @@ export default function OrientationPage() {
       <h1>Orientation personnalisée</h1>
       <p className="muted">
         Renseignez ce que vous savez déjà : tous les champs sont facultatifs. Nous vous indiquons les formations de
-        l&apos;IIT et de l&apos;ISB accessibles avec votre profil, les informations manquantes et les frais connus.
+        l&apos;IIT, de l&apos;ISB, de l&apos;ISA et de 2I2S accessibles avec votre profil, les informations manquantes et les frais connus.
       </p>
 
       <form className="orientation-form" onSubmit={submit} noValidate>
@@ -174,9 +175,8 @@ export default function OrientationPage() {
             Établissement
             <select value={filters.institution_code}
               onChange={(e) => setFilters((f) => ({ ...f, institution_code: e.target.value as Filters["institution_code"] }))}>
-              <option value="">IIT et ISB</option>
-              <option value="IIT">IIT</option>
-              <option value="ISB">ISB</option>
+              <option value="">Tous les établissements</option>
+              {INSTITUTIONS.map((code) => <option key={code} value={code}>{code}</option>)}
             </select>
           </label>
           <label>
@@ -259,6 +259,7 @@ function ProgramCard({ program }: { program: ProgramResult }) {
           {program.reasons.map((r) => <li key={r}>{r}</li>)}
         </ul>
       )}
+      {program.reasons.length === 0 && program.conditions?.map((c) => <p key={c} className="muted">{c}</p>)}
       {program.missing_fields.length > 0 && (
         <p className="muted">
           À préciser : {program.missing_fields.map((f) => FIELD_LABELS[f] ?? f).join(", ")}

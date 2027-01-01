@@ -2,7 +2,7 @@
 
 Le script mesure le code réel de l'application (SemanticSearchService : seuil, déduplication, nombre de sources ;
 RagAnswerService : prompt borné, citations vérifiées). Seul l'accès à pgvector est remplacé par un calcul en mémoire
-sur le même corpus (data/processed/iit_documents_chunked.jsonl), encodé comme à l'ingestion (« passage: », E5).
+sur le même corpus (data/processed/*_documents_chunked.jsonl), encodé comme à l'ingestion (« passage: », E5).
 
   1. Recherche (sans LLM) : le bon passage remonte-t-il ? hit@k, MRR@10, par langue ; scores des questions sans
      réponse dans le corpus ; balayage du seuil RAG_MIN_SCORE et du nombre de sources.
@@ -34,8 +34,10 @@ REPO = ROOT.parent
 sys.path.insert(0, str(REPO / "backend"))
 
 from app.core.config import settings  # noqa: E402
+from app.domain.schools import sites_to_ignore  # noqa: E402
 from app.llm.language import detect_language  # noqa: E402
 from app.services.semantic_search import SemanticSearchService  # noqa: E402
+from scripts.ingest_rag import DEFAULT_INPUTS  # noqa: E402
 
 LANGS = ["fr", "tn", "arabizi"]
 FEE_PATTERN = re.compile(r"(\d[\d\s.,]*)\s*(dt|tnd|dinars?|د\.?ت|دينار|€|eur|euros?)", re.IGNORECASE)
@@ -110,6 +112,11 @@ def rewrite_queries(questions: list[dict], cache_dir: Path) -> dict[str, str]:
     return done
 
 
+def other_school(chunk: dict, ignored_sites: list[str]) -> bool:
+    """Même règle que l'application : le passage vient-il du site d'une école dont la question ne parle pas ?"""
+    return any(f"://{site}/" in chunk["url"] for site in ignored_sites)
+
+
 def is_gold(chunk: dict, question: dict) -> bool:
     return chunk["url"] in question["source_urls"] and any(
         k.lower() in chunk["text"].lower() for k in question["passage_keywords"])
@@ -125,9 +132,9 @@ class MemorySearch(SemanticSearchService):
     def _embed_query(self, question: str):
         return self.query_vectors[question]
 
-    def _fetch_candidates(self, vector):
+    def _fetch_candidates(self, vector, ignored_sites):
         scores = self.vectors @ vector
-        order = scores.argsort()[::-1]
+        order = [i for i in (-scores).argsort(kind="stable") if not other_school(self.chunks[i], ignored_sites)]
         rows = []
         for i in order[: settings.rag_top_k]:
             if scores[i] < settings.rag_min_score:  # même règle que « distance <= 1 - rag_min_score »
@@ -147,7 +154,8 @@ def evaluate_retrieval(questions, chunks, vectors, query_vectors) -> dict:
     per_question = []
     for q in questions:
         scores = vectors @ query_vectors[q["question"]]
-        order = scores.argsort()[::-1]
+        ignored = sites_to_ignore(q["question"])
+        order = [i for i in (-scores).argsort(kind="stable") if not other_school(chunks[i], ignored)]
         ranks = [r for r, i in enumerate(order[:10], start=1) if is_gold(chunks[i], q)] if q["answerable"] else []
         per_question.append({
             "id": q["id"], "language": q["language"], "answerable": q["answerable"],
@@ -160,10 +168,14 @@ def evaluate_retrieval(questions, chunks, vectors, query_vectors) -> dict:
 
     def hit(k, lang=None):
         sel = [p for p in answerable if lang is None or p["language"] == lang]
+        if not sel:
+            return None  # aucune question dans cette langue : pas de résultat, et non 0 %
         return round(100 * sum(p["first_gold_rank"] is not None and p["first_gold_rank"] <= k for p in sel) / len(sel), 1)
 
     def mrr(lang=None):
         sel = [p for p in answerable if lang is None or p["language"] == lang]
+        if not sel:
+            return None
         return round(sum(1 / p["first_gold_rank"] for p in sel if p["first_gold_rank"]) / len(sel), 3)
 
     # Balayage seuil × nombre de sources avec le vrai SemanticSearchService (déduplication comprise).
@@ -197,7 +209,8 @@ def evaluate_retrieval(questions, chunks, vectors, query_vectors) -> dict:
         **{f"hit@5_{lang}": hit(5, lang) for lang in LANGS},
         **{f"mrr@10_{lang}": mrr(lang) for lang in LANGS},
         "top1_score_answerable": {"min": min(ans_scores), "median": round(statistics.median(ans_scores), 4)},
-        "top1_score_out_of_corpus": {"max": max(out_scores), "median": round(statistics.median(out_scores), 4)},
+        "top1_score_out_of_corpus": {"max": max(out_scores), "median": round(statistics.median(out_scores), 4)}
+                                    if out_scores else {"max": None, "median": None},
         "sweep": sweep,
         "per_question": per_question,
     }
@@ -277,10 +290,10 @@ def write_summary(out_dir: Path, retrieval: dict, answers: dict | None, args, va
     lines = [
         "# Évaluation du RAG (SA-58)",
         "",
-        f"Jeu de test : `llm-eval/rag/questions.jsonl` — {retrieval['questions']} questions "
+        f"Jeu de test : `{Path(args.questions).name}` — {retrieval['questions']} questions "
         f"({retrieval['answerable']} avec réponse dans le corpus, {retrieval['questions'] - retrieval['answerable']} "
         "hors corpus), en français, tunisien (lettres arabes) et Arabizi.",
-        f"Corpus : `data/processed/iit_documents_chunked.jsonl` ; encodeur : `{args.embedding_model}`.",
+        f"Corpus : {', '.join(f'`{Path(path).name}`' for path in args.chunks)} ; encodeur : `{args.embedding_model}`.",
         "",
         "## Recherche (sans LLM, sans seuil)",
         "",
@@ -360,7 +373,8 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--questions", default=str(ROOT / "rag" / "questions.jsonl"))
-    parser.add_argument("--chunks", default=str(REPO / "data" / "processed" / "iit_documents_chunked.jsonl"))
+    parser.add_argument("--chunks", nargs="+", default=[str(path) for path in DEFAULT_INPUTS],
+                        help="fichiers de passages (par défaut ceux de l'application : IIT, puis ISB, ISA et 2I2S)")
     parser.add_argument("--embedding-model", default=settings.rag_embedding_model)
     parser.add_argument("--out-dir", default=str(ROOT / "results" / "rag"))
     parser.add_argument("--cache-dir", default=str(ROOT / ".cache"))
@@ -378,7 +392,7 @@ def main() -> None:
 
 
     questions = load_jsonl(Path(args.questions))
-    chunks = load_jsonl(Path(args.chunks))
+    chunks = [chunk for path in args.chunks for chunk in load_jsonl(Path(path))]
     settings.llm_base_url, settings.llm_model = args.base_url, args.llm_model
     # reformulations d'abord (LLM seul), puis l'encodeur : les deux ensemble saturent la mémoire d'un PC de 16 Go
     rewrites = rewrite_queries(questions, Path(args.cache_dir)) if args.rewrite or args.compare else None

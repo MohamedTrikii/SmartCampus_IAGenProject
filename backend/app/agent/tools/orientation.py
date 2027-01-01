@@ -63,6 +63,8 @@ def evaluate_orientation(context: ToolContext, params: OrientationParams) -> dic
         statut = p.status if p.has_conditions else "conditions_non_renseignees"
         unknown = unknown or not p.has_conditions
         line = {"code": p.code, "nom": p.name, "etablissement": p.institution, "statut": statut}
+        if p.conditions and not p.reasons:
+            line["conditions_publiees"] = p.conditions
         if p.reasons:
             line["raisons"] = p.reasons
         if p.missing_fields:

@@ -154,6 +154,7 @@ class ProgramResult:
     missing_fields: list[str] = field(default_factory=list)
     fees: list[FeeResult] = field(default_factory=list)
     possible_discounts: list[str] = field(default_factory=list)
+    conditions: list[str] = field(default_factory=list)  # conditions publiées, même remplies (réserves à lire)
     has_conditions: bool = False  # False : aucune condition d'accès saisie, « eligible » ne prouve rien
 
 
@@ -195,6 +196,8 @@ def evaluate(rules: Iterable[BusinessRule], profile: dict[str, Any], programs: I
         # 2. éligibilité
         for rule in (r for r in mine if r.kind == RuleKind.eligibility):
             result.has_conditions = True
+            if rule.message:
+                result.conditions.append(rule.message)
             holds = condition_holds(rule, profile)
             if holds is None:
                 result.missing_fields.append(rule.field)
