@@ -1,5 +1,4 @@
-// Préinscription du candidat (SA-89) : brouillon, soumission avec consentement, suivi du statut.
-// Les informations académiques ne partent qu'à la soumission, avec le consentement (architecture, règle 7).
+// Préinscription du candidat (SA-89) : brouillon consenti, reprise, justificatifs et suivi.
 import { api } from "./api";
 import { buildProfile, EMPTY_FORM, ProfileField } from "./orientation";
 
@@ -11,6 +10,27 @@ export type Application = {
   status: string;
 };
 export type ProgramOption = { code: string; name: string; institution: { code: string; name: string } };
+export type ApplicationAttachment = {
+  id: number;
+  doc_type: "releve_notes" | "diplome" | "identite" | "photo";
+  original_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  uploaded_at: string;
+};
+export type ApplicationDraft = {
+  reference: string;
+  status: string;
+  academic: {
+    current_level?: string | null;
+    bac_section?: string | null;
+    bac_year?: number | string | null;
+    bac_average?: number | string | null;
+  } | null;
+  draft_consent_given_at: string | null;
+  draft_consent_text_version: string | null;
+  attachments: ApplicationAttachment[];
+};
 
 /** Libellés de docs/acteurs-processus.md et ce que le candidat peut attendre ensuite. */
 export const APPLICATION_STATUS: Record<string, { label: string; next: string }> = {
@@ -66,6 +86,34 @@ export function buildAcademic(form: AcademicForm): AcademicResult {
 export const fetchProgramOptions = () => api.get<ProgramOption[]>("/programs");
 export const fetchApplications = () => api.get<Application[]>("/applications");
 export const createDraft = (programCode: string) => api.post<Application>("/applications", { program_code: programCode });
+export const fetchApplicationDraft = (application: Application) =>
+  api.get<ApplicationDraft>(`/applications/${encodeURIComponent(application.reference)}/draft`);
+export const updateApplicationProgram = (application: Application, programCode: string) =>
+  api.patch<Application>(`/applications/${encodeURIComponent(application.reference)}/program`, {
+    program_code: programCode,
+  });
+export const saveApplicationDraft = (application: Application, academic: Academic) =>
+  api.patch<ApplicationDraft>(`/applications/${encodeURIComponent(application.reference)}/draft`, {
+    consent_for_draft: true,
+    consent_text_version: CONSENT_VERSION,
+    academic,
+  });
+export const uploadApplicationAttachment = (
+  application: Application,
+  docType: ApplicationAttachment["doc_type"],
+  file: File,
+) => {
+  const form = new FormData();
+  form.append("doc_type", docType);
+  form.append("file", file);
+  return api.upload<ApplicationDraft>(`/applications/${encodeURIComponent(application.reference)}/attachments`, form);
+};
+export const deleteApplicationAttachment = (application: Application, attachmentId: number) =>
+  api.delete<void>(
+    `/applications/${encodeURIComponent(application.reference)}/attachments/${attachmentId}`,
+  );
+export const downloadApplicationAttachment = (application: Application, attachmentId: number) =>
+  api.file(`/applications/${encodeURIComponent(application.reference)}/attachments/${attachmentId}`);
 
 /** Corps de la soumission : la formation n'est envoyée que si elle peut encore changer. */
 export function submissionBody(application: Application, programCode: string, academic: Academic) {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import RoleGuard from "@/components/RoleGuard";
 import { pageFor } from "@/lib/navigation";
 import { BAC_SECTIONS, CURRENT_LEVELS, FIELD_LABELS, ProfileField, savedForm } from "@/lib/orientation";
@@ -9,18 +9,25 @@ import {
   AcademicField,
   AcademicForm,
   Application,
+  ApplicationAttachment,
   buildAcademic,
   canChangeProgram,
   canSubmit,
   CONSENT_TEXT,
   createDraft,
+  deleteApplicationAttachment,
+  downloadApplicationAttachment,
   EMPTY_ACADEMIC,
+  fetchApplicationDraft,
   fetchApplications,
   fetchProgramOptions,
   nextStep,
   ProgramOption,
+  saveApplicationDraft,
   statusLabel,
   submitApplication,
+  updateApplicationProgram,
+  uploadApplicationAttachment,
 } from "@/lib/preinscription";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import styles from "./preinscription.module.css";
@@ -35,7 +42,7 @@ export default function PreinscriptionPage() {
   );
 }
 
-/** Formulaire en étapes (SA-89). Le brouillon garde la formation ; le reste part à la soumission, avec le consentement. */
+/** Formulaire SA-89 : sauvegarde serveur après consentement, reprise, justificatifs et soumission. */
 function Preinscription() {
   const { user } = useCurrentUser();
   const [applications, setApplications] = useState<Application[]>();
@@ -45,11 +52,19 @@ function Preinscription() {
   const [step, setStep] = useState(0);
   const [programCode, setProgramCode] = useState("");
   const [form, setForm] = useState<AcademicForm>(EMPTY_ACADEMIC);
+  const [draftConsent, setDraftConsent] = useState(false);
+  const [draftConsentGranted, setDraftConsentGranted] = useState(false);
+  const [attachments, setAttachments] = useState<ApplicationAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const formRef = useRef(form);
+  const activeReferenceRef = useRef<string | null>(null);
+  const saveQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const load = useCallback(async () => {
     setError(undefined);
@@ -64,26 +79,99 @@ function Preinscription() {
 
   useEffect(() => {
     void load();
-    // ce qui a déjà été saisi dans l'orientation (gardé le temps de l'onglet) n'est pas redemandé
     const { current_level, bac_section, bac_year, bac_average } = savedForm.load().form;
-    setForm({ current_level, bac_section, bac_year, bac_average });
+    const initialForm = { current_level, bac_section, bac_year, bac_average };
+    formRef.current = initialForm;
+    setForm(initialForm);
   }, [load]);
 
   function open(application: Application | null) {
     setCurrent(application);
+    activeReferenceRef.current = application?.reference ?? null;
     setProgramCode(application?.program_code ?? "");
     setStep(application && !canChangeProgram(application.status) ? 1 : 0);
+    setDraftConsent(false);
+    setDraftConsentGranted(false);
+    setAttachments([]);
     setConsent(false);
     setErrors({});
     setError(undefined);
     setNotice(undefined);
     setEditing(true);
+    formRef.current = EMPTY_ACADEMIC;
+    setForm(EMPTY_ACADEMIC);
+    if (!application) {
+      const { current_level, bac_section, bac_year, bac_average } = savedForm.load().form;
+      const initialForm = { current_level, bac_section, bac_year, bac_average };
+      formRef.current = initialForm;
+      setForm(initialForm);
+      return;
+    }
+
+    setBusy(true);
+    void fetchApplicationDraft(application)
+      .then((draft) => {
+        const academic = draft.academic;
+        const restoredForm: AcademicForm = {
+          current_level: academic?.current_level ?? "",
+          bac_section: academic?.bac_section ?? "",
+          bac_year: academic?.bac_year == null ? "" : String(academic.bac_year),
+          bac_average: academic?.bac_average == null ? "" : String(academic.bac_average),
+        };
+        formRef.current = restoredForm;
+        setForm(restoredForm);
+        setDraftConsentGranted(Boolean(draft.draft_consent_given_at));
+        setDraftConsent(Boolean(draft.draft_consent_given_at));
+        setAttachments(draft.attachments);
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false));
   }
 
   function update(field: AcademicField, value: string) {
-    setForm((f) => ({ ...f, [field]: value }));
+    const next = { ...formRef.current, [field]: value };
+    formRef.current = next;
+    setForm(next);
     setErrors((e) => ({ ...e, [field]: undefined }));
   }
+
+  const persistDraft = useCallback((snapshot: AcademicForm) => {
+    if (!current || !(draftConsent || draftConsentGranted)) return Promise.resolve(false);
+    const built = buildAcademic(snapshot);
+    if (!built.ok) {
+      setErrors(built.errors);
+      return Promise.resolve(false);
+    }
+
+    const pending = saveQueueRef.current.then(async () => {
+      setSavingDraft(true);
+      try {
+        const saved = await saveApplicationDraft(current, built.academic);
+        if (activeReferenceRef.current === current.reference) {
+          setAttachments(saved.attachments);
+          setDraftConsentGranted(true);
+          setDraftConsent(true);
+          setError(undefined);
+        }
+        return true;
+      } catch (e) {
+        if (activeReferenceRef.current === current.reference) setError((e as Error).message);
+        return false;
+      } finally {
+        setSavingDraft(false);
+      }
+    });
+    saveQueueRef.current = pending;
+    return pending;
+  }, [current, draftConsent, draftConsentGranted]);
+
+  useEffect(() => {
+    if (!editing || step !== 1 || !current || !draftConsentGranted) return;
+    const timer = window.setTimeout(() => {
+      void persistDraft(formRef.current);
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [current, draftConsentGranted, editing, form, persistDraft, step]);
 
   async function chooseProgram(e: FormEvent) {
     e.preventDefault();
@@ -93,8 +181,21 @@ function Preinscription() {
       try {
         const draft = await createDraft(programCode);
         setCurrent(draft);
+        activeReferenceRef.current = draft.reference;
         setApplications((list) => [draft, ...(list ?? [])]);
         setNotice(`Brouillon ${draft.reference} enregistré.`);
+      } catch (err) {
+        setError((err as Error).message);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    } else if (canChangeProgram(current.status)) {
+      setBusy(true);
+      try {
+        const updated = await updateApplicationProgram(current, programCode);
+        setCurrent(updated);
+        setApplications((list) => (list ?? []).map((a) => (a.reference === updated.reference ? updated : a)));
       } catch (err) {
         setError((err as Error).message);
         return;
@@ -105,11 +206,18 @@ function Preinscription() {
     setStep(1);
   }
 
-  function checkAcademic(e: FormEvent) {
+  async function checkAcademic(e: FormEvent) {
     e.preventDefault();
     const built = buildAcademic(form);
     setErrors(built.ok ? {} : built.errors);
-    if (built.ok) setStep(2);
+    if (!built.ok) return;
+    if (!draftConsent && !draftConsentGranted) {
+      setError("Acceptez la sauvegarde du brouillon pour enregistrer vos informations.");
+      return;
+    }
+    setError(undefined);
+    if (!(await persistDraft(form))) return;
+    setStep(2);
   }
 
   async function submit(e: FormEvent) {
@@ -127,6 +235,47 @@ function Preinscription() {
       setError((err as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function uploadFile(docType: ApplicationAttachment["doc_type"], file: File | undefined) {
+    if (!current || !file) return;
+    setUploading(true);
+    setError(undefined);
+    try {
+      const saved = await uploadApplicationAttachment(current, docType, file);
+      setAttachments(saved.attachments);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function removeAttachment(attachmentId: number) {
+    if (!current) return;
+    setError(undefined);
+    try {
+      await deleteApplicationAttachment(current, attachmentId);
+      setAttachments((items) => items.filter((item) => item.id !== attachmentId));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function downloadAttachment(attachment: ApplicationAttachment) {
+    if (!current) return;
+    setError(undefined);
+    try {
+      const blob = await downloadApplicationAttachment(current, attachment.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.original_name;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -245,9 +394,23 @@ function Preinscription() {
                   {fieldError("bac_average")}
                 </label>
               </fieldset>
-              <p className="muted">Ces informations ne sont enregistrées qu&apos;à la soumission, avec votre accord.</p>
+              <div className={styles.consent}>
+                <input
+                  id="draft-consent"
+                  type="checkbox"
+                  checked={draftConsentGranted || draftConsent}
+                  disabled={draftConsentGranted}
+                  onChange={(e) => setDraftConsent(e.target.checked)}
+                />
+                <label htmlFor="draft-consent" style={{ display: "block" }}>
+                  {CONSENT_TEXT} Le consentement à la soumission sera confirmé séparément à l&apos;étape suivante.
+                </label>
+              </div>
+              {savingDraft && <p className="muted" role="status">Sauvegarde du brouillon…</p>}
               <div className="orientation-actions">
-                <button type="submit" className="btn">Voir le récapitulatif</button>
+                <button type="submit" className="btn" disabled={busy || savingDraft}>
+                  {savingDraft ? "Sauvegarde…" : "Sauvegarder et voir le récapitulatif"}
+                </button>
                 <button type="button" className="link" onClick={() => (locked ? setEditing(false) : setStep(0))}>Retour</button>
               </div>
             </form>
@@ -265,12 +428,56 @@ function Preinscription() {
                   </div>
                 ))}
               </dl>
+              <section aria-labelledby="attachments-title">
+                <h2 id="attachments-title">Pièces justificatives</h2>
+                <p className="muted">Formats acceptés : PDF, PNG ou JPEG; 10 Mo maximum par fichier.</p>
+                {([
+                  ["releve_notes", "Relevé de notes"],
+                  ["diplome", "Diplôme"],
+                  ["identite", "Pièce d'identité"],
+                  ["photo", "Photo"],
+                ] as const).map(([docType, label]) => (
+                  <label key={docType}>
+                    {label}
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      disabled={uploading}
+                      onChange={(e) => {
+                        void uploadFile(docType, e.target.files?.[0]);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                ))}
+                {uploading && <p className="muted" role="status">Téléversement…</p>}
+                {attachments.length > 0 ? (
+                  <ul>
+                    {attachments.map((attachment) => (
+                      <li key={attachment.id}>
+                        {attachment.doc_type} · {attachment.original_name}{" "}
+                        <button type="button" className="link-inline" onClick={() => void downloadAttachment(attachment)}>
+                          Télécharger
+                        </button>{" "}
+                        <button
+                          type="button"
+                          className="link-inline"
+                          disabled={uploading}
+                          onClick={() => void removeAttachment(attachment.id)}
+                        >
+                          Retirer
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="muted">Aucune pièce jointe pour le moment.</p>}
+              </section>
               <div className={styles.consent}>
                 <input id="consent" type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <label htmlFor="consent" style={{ display: "block" }}>{CONSENT_TEXT}</label>
               </div>
               <div className="orientation-actions">
-                <button type="submit" className="btn" disabled={busy || !consent}>
+                <button type="submit" className="btn" disabled={busy || uploading || !consent}>
                   {busy ? "Envoi…" : "Soumettre ma préinscription"}
                 </button>
                 <button type="button" className="link" disabled={busy} onClick={() => setStep(1)}>Modifier</button>
