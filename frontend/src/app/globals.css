@@ -46,9 +46,9 @@ button.link { background: none; border: 0; color: var(--muted); cursor: pointer;
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .stack label { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 500; }
 .muted { color: var(--muted); font-size: 0.9rem; }
-.profile { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; }
+.profile { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
 .profile dt { color: var(--muted); }
-.profile dd { margin: 0; }
+.profile dd { margin: 0; overflow-wrap: anywhere; } /* un email long passe à la ligne sur mobile */
 .auth-card.wide { max-width: 640px; }
 .auth-card h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .conversations { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-direction: column; gap: 8px; }

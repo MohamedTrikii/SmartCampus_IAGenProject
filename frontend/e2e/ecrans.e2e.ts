@@ -35,7 +35,7 @@ test("visiteur : chaque écran s'ouvre sans erreur, aussi sur mobile", async ({ 
 for (const role of ROLES) {
   test(`${role} : chaque écran permis s'ouvre sans erreur, aussi sur mobile`, async ({ browser, request }) => {
     const account = role === "admin" ? ADMIN
-      : await createAccount(request, `ecrans.${role.replace("_", "-")}@exemple.tn`, "Compte Fictif", role === "candidate" ? undefined : role);
+      : await createAccount(request, `ecrans.${role.replace("_", "-")}.adresse.assez.longue@exemple.tn`, "Compte Fictif", role === "candidate" ? undefined : role);
     expect(await problems(await openAs(browser, account), role)).toEqual([]);
   });
 }
