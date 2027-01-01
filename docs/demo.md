@@ -16,7 +16,7 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
 
 | Option | Effet |
 |---|---|
-| *(aucune)* | compte admin et établissements (`seed`), fiches des documents officiels **non publiées**, index RAG s'il manque, compte candidat de démo, bilan |
+| *(aucune)* | compte admin et établissements (`seed`), fiches des documents officiels **non publiées**, index RAG s'il manque, compte candidat de démo, créneaux d'entretien de démo s'il en manque, bilan |
 | `--synchro` | synchronise d'abord les formations depuis les sites officiels (accès réseau, quelques minutes) |
 | `--publier` | publie les documents officiels du corpus : c'est la décision de la personne qui lance le script, comme le bouton du responsable |
 | `--sans-index` | ne calcule pas les embeddings E5 (environ 2 Go de mémoire en plus, `requirements-rag.txt`) |
@@ -30,12 +30,18 @@ python -m scripts.demo --publier --sans-index # poste sans sentence-transformers
   chat (`app/services/semantic_search.py`). La page d'exemple de WordPress (`/page-d-exemple/`) n'est jamais publiée.
 - **Comptes** : `ADMIN_EMAIL` / `ADMIN_PASSWORD` et `DEMO_CANDIDATE_EMAIL` / `DEMO_CANDIDATE_PASSWORD` du `.env`.
   Les valeurs par défaut sont des valeurs de démo : à changer hors poste de développement.
+- **Créneaux d'entretien** : 9 créneaux de 30 minutes au nom du compte admin (3 prochains jours ouvrés, à 9 h,
+  10 h et 11 h, heure de Tunis), lieu « Démo : lieu à confirmer par le responsable d'entretien ». Ce n'est pas un
+  calendrier officiel : les vrais créneaux sont créés par les responsables (`POST /availability-slots`). Relancer
+  le script ne crée pas de doublon. Les jours fériés ne sont pas pris en compte.
 
 ## Ce que le script ne fait pas
 
 - **Règles d'éligibilité** : jamais créées par le script. Sans règle, toutes les formations paraissent
   « accessibles » dans l'orientation : un responsable académique doit saisir les vraies conditions (`/rules`).
-- **Décisions officielles** : aucune préinscription, aucun statut de dossier n'est créé.
+- **Décisions officielles** : aucune préinscription, aucun statut de dossier n'est créé. Pour réserver un
+  créneau, le dossier du candidat doit être « prêt pour un entretien » (`prete_entretien`) : il y passe après le
+  QCM, une fois la synthèse générée (`app/domain/workflow.py`). Le script ne force pas ce statut.
 
 ## Exemple de bilan
 
@@ -47,6 +53,7 @@ Démo SmartCampus AI
   Documents publiés       : 66 (+66 publiés)
       non publié (pas du contenu officiel) : https://iit.tn/page-d-exemple/
   Passages indexés (RAG)  : 216 / 216 — 216 passages indexés avec intfloat/multilingual-e5-base
+  Créneaux libres à venir : 9 (+9 créés pour la démo)
   Règles d'éligibilité    : 0
   Compte admin            : admin@smartcampus.local
   Compte candidat de démo : candidat.demo@smartcampus.local (créé)

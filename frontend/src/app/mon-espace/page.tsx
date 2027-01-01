@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import MesPreinscriptions from "@/components/MesPreinscriptions";
 import { Conversation, listConversations } from "@/lib/api";
 import { loginHref } from "@/lib/navigation";
 import { roleLabel } from "@/lib/roles";
@@ -39,6 +40,8 @@ export default function MonEspacePage() {
         <dd>{new Date(user.created_at).toLocaleDateString("fr-FR")}</dd>
       </dl>
 
+      {user.role === "candidate" && <MesPreinscriptions />}
+
       <h2>Mes conversations</h2>
       {error && <p className="error">{error}</p>}
       {conversations === null && !error && <p className="muted">Chargement…</p>}
@@ -57,7 +60,7 @@ export default function MonEspacePage() {
       )}
 
       <p className="muted">
-        Le suivi de votre préinscription, vos QCM et vos rendez-vous apparaîtront ici dans les prochaines versions.
+        Vos QCM et vos rendez-vous apparaîtront ici dans les prochaines versions.
       </p>
       <Link href="/" className="btn">
         Nouvelle conversation

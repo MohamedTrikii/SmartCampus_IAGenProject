@@ -7,10 +7,13 @@
   4. publication (--publier) : décision de la personne qui lance le script, comme le bouton du responsable ;
   5. index RAG : passages et embeddings E5 (scripts.ingest_rag) s'ils manquent ou si le corpus a changé ;
   6. compte candidat de démonstration (DEMO_CANDIDATE_EMAIL / DEMO_CANDIDATE_PASSWORD) ;
-  7. bilan : formations, documents publiés, passages indexés, règles d'éligibilité.
+  7. créneaux d'entretien de démonstration au nom du compte admin, sur les prochains jours ouvrés,
+     lieu marqué « démo » (créés seulement s'il en manque) ;
+  8. bilan : formations, documents publiés, passages indexés, créneaux libres, règles d'éligibilité.
 
 Rien n'est inventé : formations et documents viennent des sites officiels ; les règles d'éligibilité ne sont
-jamais créées ici, elles restent saisies par les responsables (/rules).
+jamais créées ici, elles restent saisies par les responsables (/rules). Les créneaux de démo ne sont pas un
+calendrier officiel : leur lieu le dit, et les vrais créneaux sont créés par les responsables d'entretien.
 
 Usage (depuis backend/, après `alembic upgrade head`) :
   python -m scripts.demo                      # bilan + étapes sans publication
@@ -25,7 +28,7 @@ import argparse
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -35,10 +38,19 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.models import OfficialDocument, Program, RagChunk, User, UserRole
 from app.db.models_rules import BusinessRule, RuleKind
+from app.db.models_workflow import AvailabilitySlot
+from app.services.appointments import SlotRejected, create_slot
 from scripts.ingest_rag import DEFAULT_INPUT, load_chunks
 
 # Pages du corpus qui ne sont pas du contenu officiel : jamais publiées par ce script.
 NOT_PUBLISHED = ("/page-d-exemple/",)  # page d'exemple de WordPress, laissée sur le site de l'IIT
+
+# Créneaux de démonstration : 3 jours ouvrés à venir × 3 heures, 30 minutes chacun, heure de Tunis.
+TUNIS = timezone(timedelta(hours=1))  # pas d'heure d'été en Tunisie ; évite tzdata sous Windows
+DEMO_SLOT_DAYS = 3
+DEMO_SLOT_HOURS = (9, 10, 11)
+DEMO_SLOT_MINUTES = 30
+DEMO_SLOT_LOCATION = "Démo : lieu à confirmer par le responsable d'entretien"
 
 
 @dataclass
@@ -65,6 +77,8 @@ class DemoReport:
     chunks_indexed: int = 0
     index_message: str = ""
     candidate: str = ""
+    slots_created: int = 0
+    slots_free: int = 0
     eligibility_rules: int = 0
     warnings: list[str] = field(default_factory=list)
 
@@ -136,6 +150,54 @@ def ensure_demo_candidate(db: Session) -> bool:
     return True
 
 
+def next_working_days(start: date, count: int) -> list[date]:
+    """Les `count` jours ouvrés (lundi-vendredi) qui suivent `start`, sans tenir compte des jours fériés."""
+    days: list[date] = []
+    day = start
+    while len(days) < count:
+        day += timedelta(days=1)
+        if day.weekday() < 5:
+            days.append(day)
+    return days
+
+
+def ensure_demo_slots(db: Session, *, now: datetime | None = None) -> int:
+    """Créneaux libres de démo au nom du compte admin ; renvoie le nombre créé.
+
+    Relançable : un créneau déjà présent à la même heure (chevauchement) est sauté ; rien n'est créé si
+    l'admin a déjà assez de créneaux libres à venir.
+    """
+    now = now or datetime.now(timezone.utc)
+    admin_id = db.scalar(select(User.id).where(User.email == settings.admin_email.lower()))
+    if admin_id is None:
+        return 0
+    wanted = DEMO_SLOT_DAYS * len(DEMO_SLOT_HOURS)
+    free = db.scalar(select(func.count()).select_from(AvailabilitySlot).where(
+        AvailabilitySlot.interviewer_id == admin_id, AvailabilitySlot.is_booked.is_(False),
+        AvailabilitySlot.starts_at > now)) or 0
+    if free >= wanted:
+        return 0
+
+    created = 0
+    for day in next_working_days(now.astimezone(TUNIS).date(), DEMO_SLOT_DAYS):
+        for hour in DEMO_SLOT_HOURS:
+            starts_at = datetime.combine(day, time(hour), tzinfo=TUNIS)
+            try:
+                create_slot(db, interviewer_id=admin_id, starts_at=starts_at,
+                            ends_at=starts_at + timedelta(minutes=DEMO_SLOT_MINUTES),
+                            location=DEMO_SLOT_LOCATION, now=now)
+            except SlotRejected:  # déjà créé lors d'un lancement précédent, ou occupé
+                continue
+            created += 1
+    return created
+
+
+def free_slots(db: Session, now: datetime | None = None) -> int:
+    now = now or datetime.now(timezone.utc)
+    return db.scalar(select(func.count()).select_from(AvailabilitySlot).where(
+        AvailabilitySlot.is_booked.is_(False), AvailabilitySlot.starts_at > now)) or 0
+
+
 def indexed_chunks(db: Session) -> int:
     return db.scalar(select(func.count()).select_from(RagChunk).where(
         RagChunk.corpus == settings.rag_corpus, RagChunk.embedding_model == settings.rag_embedding_model)) or 0
@@ -169,6 +231,8 @@ def prepare_demo(
     report.candidate = settings.demo_candidate_email.lower()
     if ensure_demo_candidate(db):
         report.candidate += " (créé)"
+    report.slots_created = ensure_demo_slots(db)
+    report.slots_free = free_slots(db)
 
     report.chunks_expected = len(chunks)
     if dry_run:
@@ -204,6 +268,9 @@ def prepare_demo(
                                "ou publiez-les depuis Gestion › Documents officiels.")
     if report.chunks_indexed < report.chunks_expected:
         report.warnings.append("Index RAG incomplet : installez requirements-rag.txt puis relancez sans --sans-index.")
+    if report.slots_free == 0:
+        report.warnings.append("Aucun créneau d'entretien libre : le parcours rendez-vous sera vide. Lancez d'abord "
+                               "le script sans --dry-run (compte admin créé par scripts.seed).")
     if report.eligibility_rules == 0:
         report.warnings.append("Aucune règle d'éligibilité : toutes les formations paraîtront « accessibles » dans "
                                "l'orientation. Elles doivent être saisies par un responsable académique (/rules).")
@@ -220,6 +287,7 @@ def format_report(report: DemoReport, dry_run: bool = False) -> str:
     for url in report.not_published:
         lines.append(f"      non publié (pas du contenu officiel) : {url}")
     lines.append(f"  Passages indexés (RAG)  : {report.chunks_indexed} / {report.chunks_expected} — {report.index_message}")
+    lines.append(f"  Créneaux libres à venir : {report.slots_free} (+{report.slots_created} créés pour la démo)")
     lines.append(f"  Règles d'éligibilité    : {report.eligibility_rules}")
     lines.append(f"  Compte admin            : {settings.admin_email}")
     lines.append(f"  Compte candidat de démo : {report.candidate}")

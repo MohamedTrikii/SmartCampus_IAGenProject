@@ -13,6 +13,7 @@ from app.db.models import Program, User, UserRole
 from app.db.models_workflow import Application, ApplicationStatus, Appointment, AppointmentStatus, StatusHistory
 from app.domain.workflow import CANDIDAT, RESP_ENTRETIEN, RESPONSABLE, TransitionError, change_status
 from app.services.applications import create_application
+from app.services.candidate_profile import AcademicInfo, save_academic_info
 
 router = APIRouter(prefix="/applications", tags=["préinscriptions"])
 
@@ -46,6 +47,7 @@ class ApplicationCreate(ProgramChoice):
 
 
 class ApplicationSubmit(ProgramChoice):
+    academic: AcademicInfo | None = None  # enregistré avec le consentement, jamais avant (SA-89)
     consent: Literal[True]
     consent_text_version: str = Field(min_length=1, max_length=20)
 
@@ -337,6 +339,9 @@ def submit_application(
             str(exc),
             "APPLICATION_SUBMISSION_REJECTED",
         ) from exc
+
+    if payload.academic is not None:
+        save_academic_info(db, user_id=candidate.id, info=payload.academic)
 
     result = _out(db, application)
     db.commit()

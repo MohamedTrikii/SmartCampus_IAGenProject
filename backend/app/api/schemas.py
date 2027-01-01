@@ -46,6 +46,7 @@ class RoleUpdateIn(BaseModel):
 
 # --- catalogue ---
 class InstitutionOut(ORM):
+    id: int
     code: str
     name: str
     city: str | None
@@ -174,6 +175,15 @@ class MessageOut(ORM):
     content: str
     language: str | None
     created_at: datetime
+
+
+class DocumentIndexingOut(ORM):
+    state: str  # a_jour | jamais_indexe | modifie_depuis_indexation | autre_modele | source_inaccessible
+    chunks: int
+    searchable: int  # consultables par le chat
+    indexed_at: datetime | None
+
+
 class OfficialDocumentOut(ORM):
     id: int
     title: str
@@ -181,3 +191,45 @@ class OfficialDocumentOut(ORM):
     institution_id: int | None
     source_url: str | None
     is_validated: bool
+    # suivi (SA-93, SA-94)
+    http_status: int | None  # réponse du site à la dernière synchronisation
+    created_at: datetime
+    last_fetched_at: datetime | None
+    last_changed_at: datetime | None
+    has_file: bool = False  # PDF gardé sur le serveur : GET /rag/documents/{id}/file
+    indexing: DocumentIndexingOut | None = None
+
+
+class RagChunksStatusOut(BaseModel):
+    total: int
+    searchable: int  # consultables par le chat (mêmes règles que la recherche)
+    other_model: int  # calculés avec un autre modèle d'embedding : à réindexer
+    orphan: int  # sans document officiel correspondant
+
+
+class RagDocumentsStatusOut(BaseModel):
+    total: int
+    published: int
+    indexed: int
+    unreachable: int  # dernière récupération en erreur HTTP
+
+
+class RagDocumentToIndexOut(BaseModel):
+    id: int
+    title: str
+    reason: str  # jamais_indexe | modifie_depuis_indexation
+
+
+class RagToIndexOut(BaseModel):
+    total: int
+    items: list[RagDocumentToIndexOut]
+
+
+class RagStatusOut(BaseModel):
+    corpus: str
+    embedding_model: str
+    chunks: RagChunksStatusOut
+    documents: RagDocumentsStatusOut
+    last_indexed_at: datetime | None
+    last_document_change_at: datetime | None
+    to_index: RagToIndexOut
