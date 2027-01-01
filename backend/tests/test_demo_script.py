@@ -126,7 +126,7 @@ def test_missing_embedding_dependencies_are_reported(db):
 def test_rules_are_never_invented(db):
     report = prepare_demo(db, chunks=CHUNKS, publish=True, index=False, indexer=no_index)
     assert report.eligibility_rules == 0
-    assert any("saisies par un responsable" in w for w in report.warnings)
+    assert any("responsable académique doit valider" in w for w in report.warnings)
 
 
 def test_real_corpus_file_maps_every_chunk_to_one_document():
