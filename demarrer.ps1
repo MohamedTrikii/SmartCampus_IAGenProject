@@ -7,6 +7,8 @@
   .\demarrer.ps1 -Modele gemma2:2b  # LLM réel avec ce modèle (téléchargé si absent)
   .\demarrer.ps1 -Fake              # LLM simulé : réponses instantanées, idéal pour montrer l'interface
   .\demarrer.ps1 -Gpu               # active le GPU NVIDIA pour Ollama (docker-compose.gpu.yml)
+  .\demarrer.ps1 -Rag               # le chat cite les documents officiels (modèle E5 : environ 2 Go de mémoire en plus)
+  .\demarrer.ps1 -Voix              # message vocal dans le chat (Whisper, téléchargé au premier message : environ 750 Mo)
   .\demarrer.ps1 -Synchro           # relance la synchronisation du catalogue depuis les sites officiels
   .\demarrer.ps1 -Arreter           # arrête tous les services (les données sont conservées)
 #>
@@ -14,6 +16,8 @@ param(
     [string]$Modele = "",
     [switch]$Fake,
     [switch]$Gpu,
+    [switch]$Rag,
+    [switch]$Voix,
     [switch]$Synchro,
     [switch]$Arreter
 )
@@ -86,6 +90,17 @@ if (-not (Test-Path ".env")) {
     Write-Ok ".env créé depuis .env.example (JWT_SECRET aléatoire)."
 } else {
     Write-Ok ".env existant conservé."
+}
+
+if ($Rag) {
+    Set-EnvValue "INSTALL_RAG" "true"
+    Write-Ok "Recherche dans les documents officiels activée (INSTALL_RAG=true, conservé dans .env)."
+}
+
+if ($Voix) {
+    Set-EnvValue "INSTALL_AUDIO" "true"
+    Set-EnvValue "STT_PROVIDER" "local"
+    Write-Ok "Message vocal activé (STT_PROVIDER=local, conservé dans .env)."
 }
 
 # ------------------------------------------------------------------ 3. services
@@ -162,6 +177,12 @@ if ($Synchro -or $count -eq 0) {
     $count = Get-ProgramCount
 }
 Write-Ok "$count formations dans le catalogue."
+
+if ((Get-EnvValue "INSTALL_RAG") -eq "true") {
+    # publier des documents est une décision : le script l'indique, il ne le fait pas
+    Write-Warn "Documents officiels : pour publier et indexer le corpus (plusieurs minutes), lancer :"
+    Write-Warn "  docker compose exec backend python -m scripts.demo --publier"
+}
 
 # ------------------------------------------------------------------ 7. prêt
 $deadline = (Get-Date).AddMinutes(2)

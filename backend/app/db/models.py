@@ -80,6 +80,10 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(30))
     role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="user_role"), default=UserRole.candidate)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # vide tant que la personne n'a pas prouvé qu'elle lit cette adresse : aucun email de suivi (SA-84)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # augmente quand le mot de passe change : les anciens jetons ne sont plus acceptés
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     sessions: Mapped[list["VisitorSession"]] = relationship(back_populates="user")
@@ -276,6 +280,9 @@ class OfficialDocument(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # indexation en arrière-plan (SA-94) : début si elle est en cours, message si la dernière a échoué
+    indexing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    index_error: Mapped[str | None] = mapped_column(String(300))
 
 
 class RagChunk(Base):

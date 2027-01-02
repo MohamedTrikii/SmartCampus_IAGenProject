@@ -1,0 +1,26 @@
+/* Documents officiels et suivi de l'index (SA-93, SA-94) : styles propres à l'écran. */
+.page { max-width: 980px !important; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
+.tile { padding: 12px 14px; border-radius: 10px; background: #eef1f7; }
+.tile dt { color: var(--muted); font-size: 0.85rem; }
+.tile dd { margin: 4px 0 0; font-size: 1.3rem; font-weight: 600; }
+.form { flex-direction: column; gap: 14px; }
+.drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px; border: 2px dashed #c3cad8; border-radius: 12px; text-align: center; }
+.over { border-color: var(--primary); background: #eef3ff; }
+.drop input { flex: none; max-width: 100%; border: 0; padding: 0; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+.fields label { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 500; }
+.fields input, .fields select { flex: none; width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; background: var(--panel); font-size: 1rem; }
+.form :global(.btn) { align-self: flex-start; padding: 10px 18px; }
+.list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.item { padding: 12px 14px; border-radius: 10px; background: #eef1f7; }
+.item summary { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; cursor: pointer; }
+.title { flex: 1 1 260px; font-weight: 600; overflow-wrap: anywhere; }
+.badge { padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; background: #e2e6ee; }
+.ok { background: #dcfce7; color: #14532d; }
+.attente { background: #fef3c7; color: #713f12; }
+.erreur { background: #fee2e2; color: #7f1d1d; }
+.fiche { margin-top: 12px; }
+.fiche dd { overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+.scroll { overflow-x: auto; }

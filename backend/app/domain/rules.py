@@ -18,15 +18,15 @@ from app.db.models_rules import BusinessRule, RuleKind
 
 # Champs du profil que les règles peuvent utiliser, avec leur type et la question posée par défaut.
 PROFILE_FIELDS: dict[str, tuple[str, str]] = {
-    "bac_section": ("text", "Quelle est ta section du bac (Mathématiques, Sciences expérimentales, Technique, "
+    "bac_section": ("text", "Quelle est votre section du bac (Mathématiques, Sciences expérimentales, Technique, "
                             "Informatique, Économie et gestion, Lettres…) ?"),
-    "bac_average": ("number", "Quelle est ta moyenne générale au bac (ou ta moyenne attendue) ?"),
-    "math_grade": ("number", "Quelle est ta note de mathématiques au bac ?"),
-    "bac_year": ("number", "En quelle année as-tu obtenu (ou vas-tu passer) le bac ?"),
-    "current_level": ("text", "Quel est ton niveau actuel (terminale, bac obtenu, licence en cours…) ?"),
-    "interests": ("list", "Quels domaines t'intéressent (informatique, génie civil, gestion…) ?"),
-    "city": ("text", "Dans quelle ville habites-tu ?"),
-    "payment_mode": ("text", "Comptes-tu payer les frais en une seule fois (full) ou en plusieurs tranches "
+    "bac_average": ("number", "Quelle est votre moyenne générale au bac (ou votre moyenne attendue) ?"),
+    "math_grade": ("number", "Quelle est votre note de mathématiques au bac ?"),
+    "bac_year": ("number", "En quelle année avez-vous obtenu (ou allez-vous passer) le bac ?"),
+    "current_level": ("text", "Quel est votre niveau actuel (terminale, bac obtenu, licence en cours…) ?"),
+    "interests": ("list", "Quels domaines vous intéressent (informatique, génie civil, gestion…) ?"),
+    "city": ("text", "Dans quelle ville habitez-vous ?"),
+    "payment_mode": ("text", "Comptez-vous payer les frais en une seule fois (full) ou en plusieurs tranches "
                              "(installments) ?"),
 }
 
@@ -46,6 +46,24 @@ def normalize(value: Any) -> Any:
     if isinstance(value, (list, tuple, set)):
         return [normalize(v) for v in value]
     return value
+
+
+# Une même section a plusieurs noms : « Sciences techniques » (candidat) = « Technique » (pages officielles).
+BAC_SYNONYMS = (
+    ("math", "mathematiques"), ("sciences exp", "sciences experimentales"), ("sciences tech", "technique"),
+    ("techni", "technique"), ("sciences de l'info", "informatique"), ("sciences info", "informatique"),
+    ("info", "informatique"), ("eco", "economie et gestion"), ("lettre", "lettres"), ("sport", "sport"),
+)
+
+
+def canonical_bac(value: Any) -> Any:
+    """Nom unique d'une section du bac déjà normalisée ; un nom inconnu est laissé tel quel."""
+    if isinstance(value, list):
+        return [canonical_bac(v) for v in value]
+    if not isinstance(value, str):
+        return value
+    text = value.replace("\u2019", "'").removeprefix("bac ").removeprefix("section ")
+    return next((name for prefix, name in BAC_SYNONYMS if text.startswith(prefix)), text)
 
 
 def validate_condition(kind: RuleKind, field_name: str, operator: str | None, value: Any) -> str | None:
@@ -71,6 +89,8 @@ def condition_holds(rule: BusinessRule, profile: dict[str, Any]) -> bool | None:
     if actual is None or actual == "" or actual == []:
         return None
     actual, expected = normalize(actual), normalize(rule.value)
+    if rule.field == "bac_section":
+        actual, expected = canonical_bac(actual), canonical_bac(expected)
     op = rule.operator
     if isinstance(actual, list):  # champ liste (centres d'intérêt) : vrai si un élément correspond
         if op in {"in", "eq"}:
@@ -134,6 +154,8 @@ class ProgramResult:
     missing_fields: list[str] = field(default_factory=list)
     fees: list[FeeResult] = field(default_factory=list)
     possible_discounts: list[str] = field(default_factory=list)
+    conditions: list[str] = field(default_factory=list)  # conditions publiées, même remplies (réserves à lire)
+    has_conditions: bool = False  # False : aucune condition d'accès saisie, « eligible » ne prouve rien
 
 
 @dataclass
@@ -173,6 +195,9 @@ def evaluate(rules: Iterable[BusinessRule], profile: dict[str, Any], programs: I
 
         # 2. éligibilité
         for rule in (r for r in mine if r.kind == RuleKind.eligibility):
+            result.has_conditions = True
+            if rule.message:
+                result.conditions.append(rule.message)
             holds = condition_holds(rule, profile)
             if holds is None:
                 result.missing_fields.append(rule.field)

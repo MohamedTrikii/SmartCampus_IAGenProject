@@ -127,6 +127,8 @@ def test_prepa_requires_math_section(client, admin):
     assert by_code["IIT-PREPA"]["status"] == "non_eligible"
     assert by_code["IIT-PREPA"]["reasons"] == [PREPA_MATH["message"]]
     assert by_code["IIT-LIC-INFO"]["status"] == "eligible"  # la règle ne vise que les prépas
+    # …donc rien ne permet de dire que la licence est accessible : l'interface doit le savoir
+    assert by_code["IIT-PREPA"]["has_conditions"] is True and by_code["IIT-LIC-INFO"]["has_conditions"] is False
     assert "décision d'admission appartient à l'établissement" in ko["disclaimer"]
 
 
@@ -220,3 +222,12 @@ def test_normalize_and_list_fields():
     assert condition_holds(rule, {"interests": ["gestion", "informatique"]}) is True
     assert condition_holds(rule, {"interests": ["gestion"]}) is False
     assert condition_holds(rule, {"interests": []}) is None
+
+
+@pytest.mark.parametrize("said", ["Sciences techniques", "technique", "Bac Technique", "Bac technique "])
+def test_technical_baccalaureate_has_several_names(said):
+    """L'écran d'orientation propose « Sciences techniques », les pages officielles écrivent « Technique »."""
+    rule = BusinessRule(kind=RuleKind.eligibility, field="bac_section", operator="in", value=["Mathématiques", "Technique"])
+    assert condition_holds(rule, {"bac_section": said}) is True
+    assert condition_holds(rule, {"bac_section": "Sciences expérimentales"}) is False
+    assert condition_holds(rule, {"bac_section": "maths"}) is True

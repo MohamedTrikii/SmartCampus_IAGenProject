@@ -1,0 +1,12 @@
+/* Réservation des rendez-vous (SA-90) : styles propres à l'écran. */
+.slots { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.slot { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.slot:hover, .slot[aria-pressed="true"] { border-color: var(--primary); }
+.slot[aria-pressed="true"] { background: #dbe3f5; }
+.day { margin: 16px 0 8px; font-size: 1rem; }
+.day::first-letter { text-transform: uppercase; }
+.confirm { margin-top: 20px; padding: 14px; border: 1px solid var(--primary); border-radius: 10px; }
+.confirm p { margin: 0 0 12px; }
+.choice { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 0.9rem; font-weight: 500; }
+.choice select, .choice input { padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; background: var(--panel); font-size: 1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }

@@ -6,8 +6,40 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1
 const SESSION_KEY = "smartcampus_session_id";
 const TOKEN_KEY = "smartcampus_token";
 
-export type ChatReply = { conversation_id: string; reply: string; language: string };
-export type ChatMessage = { id?: string; role: "user" | "assistant"; content: string; language?: string | null };
+/** Passage d'un document officiel cité [n] dans une réponse du chat (SA-100). */
+export type ChatSource = {
+  ref: number;
+  document_id: string;
+  titre: string;
+  version?: string | null;
+  page?: number | null;
+  section?: string | null;
+  /** page ou PDF du site officiel ; absent pour un PDF déposé par l'administration */
+  url?: string | null;
+};
+export type ChatReply = {
+  conversation_id: string;
+  reply: string;
+  language: string;
+  sources?: ChatSource[];
+  /** démarche qui demande un compte (SA-84) : présente seulement pour un visiteur sans compte */
+  login_required?: string | null;
+  /** action proposée par l'agent, en attente de confirmation (SA-63) : la réponse est la question posée */
+  pending_action?: { name: string; expires_at: string } | null;
+};
+/** « audio » : texte dicté, relu par le candidat avant l'envoi. */
+export type InputMode = "text" | "audio";
+export type ChatMessage = {
+  id?: string;
+  role: "user" | "assistant";
+  content: string;
+  language?: string | null;
+  sources?: ChatSource[];
+  /** gardé sur l'appareil (SA-84) : le serveur ne l'enregistre pas avec le message */
+  loginRequired?: string;
+  /** gardé sur l'appareil (SA-83) : action à confirmer avant cette date (ISO 8601) */
+  pendingAction?: { name: string; expiresAt: string };
+};
 export type Conversation = {
   id: string;
   title: string | null;
@@ -15,7 +47,15 @@ export type Conversation = {
   created_at: string;
   updated_at: string;
 };
-export type User = { id: string; email: string; full_name: string; role: string; created_at: string };
+export type User = {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  created_at: string;
+  /** adresse pas encore confirmée, alors que l'envoi d'emails est activé (SA-84) */
+  email_to_confirm?: boolean;
+};
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string) {
@@ -64,9 +104,11 @@ export const auth = {
   clear: () => window.localStorage.removeItem(TOKEN_KEY),
 };
 
-async function request<T>(path: string, init: RequestInit = {}, withAuth = false): Promise<T> {
+async function send(path: string, init: RequestInit, withAuth: boolean): Promise<Response> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
-  if (init.body && !(init.body instanceof URLSearchParams)) headers["Content-Type"] = "application/json";
+  // formulaires : le navigateur écrit lui-même le type (et la séparation des champs pour un fichier)
+  const isForm = init.body instanceof URLSearchParams || init.body instanceof FormData;
+  if (init.body && !isForm) headers["Content-Type"] = "application/json";
   const token = auth.getToken();
   if (withAuth && token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -81,8 +123,31 @@ async function request<T>(path: string, init: RequestInit = {}, withAuth = false
     if (res.status === 401 && (body.code === "INVALID_TOKEN" || body.code === "NOT_AUTHENTICATED")) auth.clear();
     throw new ApiError(formatError(body, res.status), res.status, body.code);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, withAuth = false): Promise<T> {
+  const res = await send(path, init, withAuth);
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
+
+/**
+ * Appels génériques pour les nouvelles pages (SA-100) : chemin relatif à /api/v1, jeton envoyé si connecté.
+ * Exemple : `api.get<Program[]>("/programs")`, `api.post<Application>("/applications", { ... })`.
+ */
+export const api = {
+  get: <T>(path: string) => request<T>(path, {}, true),
+  post: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, true),
+  put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }, true),
+  patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }, true),
+  delete: <T = void>(path: string) => request<T>(path, { method: "DELETE" }, true),
+  /** Envoi d'un fichier (multipart). */
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: "POST", body: form }, true),
+  /** Fichier protégé par le jeton : un simple lien ne l'enverrait pas. */
+  file: async (path: string) => (await send(path, {}, true)).blob(),
+};
 
 // --- session visiteur ----------------------------------------------------------
 function storedSession(): string | null {
@@ -113,7 +178,11 @@ async function withSession<T>(call: (sessionId: string) => Promise<T>): Promise<
 
 // --- chat ----------------------------------------------------------------------
 /** Envoie un message : X-Session-Id toujours, JWT en plus si l'utilisateur est connecté. */
-export async function sendMessage(message: string, conversationId?: string): Promise<ChatReply> {
+export async function sendMessage(
+  message: string,
+  conversationId?: string,
+  inputMode: InputMode = "text",
+): Promise<ChatReply> {
   return withSession(async (sessionId) => {
     try {
       return await request<ChatReply>(
@@ -121,19 +190,34 @@ export async function sendMessage(message: string, conversationId?: string): Pro
         {
           method: "POST",
           headers: { "X-Session-Id": sessionId },
-          body: JSON.stringify({ message, conversation_id: conversationId ?? null }),
+          body: JSON.stringify({ message, conversation_id: conversationId ?? null, input_mode: inputMode }),
         },
         true,
       );
     } catch (e) {
       // conversation introuvable avec une nouvelle session : on repart sur une nouvelle conversation
       if (e instanceof ApiError && e.code === "CONVERSATION_NOT_FOUND" && conversationId) {
-        return sendMessage(message);
+        return sendMessage(message, undefined, inputMode);
       }
       throw e;
     }
   });
 }
+
+/** Le message vocal est-il activé sur ce serveur ? */
+export const voiceStatus = () => request<{ enabled: boolean; max_seconds: number }>("/chat/audio");
+
+/** Transcrit un enregistrement : le texte est relu par le candidat avant l'envoi. */
+export const transcribeAudio = (audio: Blob) =>
+  withSession((sessionId) => {
+    const form = new FormData();
+    form.append("file", audio, "message"); // le format est donné par audio.type
+    return request<{ text: string; language: string }>(
+      "/chat/audio/transcribe",
+      { method: "POST", headers: { "X-Session-Id": sessionId }, body: form },
+      true,
+    );
+  });
 
 export const listConversations = () =>
   withSession((sessionId) =>
@@ -212,3 +296,116 @@ export function logout() {
   window.localStorage.removeItem(SESSION_KEY);
   chatHistory.clear();
 }
+
+// --- catalogue, tarifs, synchronisation et matières (SA-96) ---------------------
+export type Institution = { code: string; name: string; city: string | null };
+export type ProgramLevel = "licence" | "prepa" | "ingenieur" | "master" | "autre";
+
+export type ProgramSummary = {
+  code: string;
+  name: string;
+  level: ProgramLevel;
+  duration_years: number | null;
+  institution: Institution;
+};
+
+export type ProgramFee = {
+  academic_year: string;
+  fee_type: string;
+  amount: string;
+  currency: string;
+  is_official: boolean;
+};
+
+export type AdmissionRequirement = {
+  bac_sections: string[];
+  min_average: string | null;
+  required_diploma: string | null;
+  notes: string | null;
+};
+
+export type ProgramDetail = {
+  code: string;
+  name: string;
+  level: ProgramLevel;
+  specialization: string | null;
+  duration_years: number | null;
+  language: string | null;
+  description: string | null;
+  career_outcomes: string[];
+  bridges: string[];
+  source_url: string | null;
+  requirements: AdmissionRequirement[];
+  fees: ProgramFee[];
+  institution: Institution;
+  data_source: string;
+  last_synced_at: string | null;
+  updated_at: string;
+};
+
+export type ProgramCourse = {
+  id?: number;
+  code: string | null;
+  name: string;
+  semester: string | null;
+  description: string | null;
+  competencies: string[];
+  credits: string | null;
+  hours: string | null;
+  is_required: boolean;
+  position: number;
+};
+
+export type CatalogSource = { code: string; name: string; url: string };
+
+export type SyncRun = {
+  id: number;
+  trigger: string;
+  dry_run: boolean;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  stats: Record<string, Record<string, number>>;
+  changes: Record<string, unknown>[];
+  errors: string[];
+};
+
+export type SyncTriggerResponse = {
+  detail: string;
+  sites: string[] | string;
+  dry_run: boolean;
+};
+
+export const listInstitutions = () => request<Institution[]>("/institutions");
+
+export const listPrograms = (filters?: { institution?: string; level?: string }) => {
+  const params = new URLSearchParams();
+  if (filters?.institution) params.set("institution", filters.institution);
+  if (filters?.level) params.set("level", filters.level);
+  const qs = params.toString();
+  return request<ProgramSummary[]>(`/programs${qs ? `?${qs}` : ""}`);
+};
+
+export const getProgram = (code: string) => request<ProgramDetail>(`/programs/${encodeURIComponent(code)}`);
+
+export const listProgramCourses = (code: string) =>
+  request<ProgramCourse[]>(`/programs/${encodeURIComponent(code)}/courses`);
+
+export const replaceProgramCourses = (code: string, courses: Omit<ProgramCourse, "id">[]) =>
+  request<ProgramCourse[]>(
+    `/programs/${encodeURIComponent(code)}/courses`,
+    { method: "PUT", body: JSON.stringify(courses) },
+    true,
+  );
+
+export const listCatalogSources = () => request<CatalogSource[]>("/admin/catalog/sources", {}, true);
+
+export const triggerCatalogSync = (options: { dry_run: boolean; sites?: string[] }) => {
+  const params = new URLSearchParams();
+  params.set("dry_run", String(options.dry_run));
+  for (const site of options.sites ?? []) params.append("site", site);
+  return request<SyncTriggerResponse>(`/admin/catalog/sync?${params.toString()}`, { method: "POST" }, true);
+};
+
+export const listCatalogSyncRuns = (limit = 20) =>
+  request<SyncRun[]>(`/admin/catalog/sync-runs?limit=${limit}`, {}, true);

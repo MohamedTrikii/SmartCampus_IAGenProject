@@ -92,11 +92,22 @@ def same_site(url: str, site: SiteSource) -> bool:
     return urlparse(url).netloc.lower().removeprefix("www.") == urlparse(site.base_url).netloc.lower().removeprefix("www.")
 
 
+# fichiers de données des sites (ex. locations.kml, flux) : ni une page à lire, ni un document à citer
+TECHNICAL_FILE = re.compile(r"\.(kml|kmz|xml|xsl|json|rss|txt|ics|csv)$", re.I)
+
+
 def allowed_url(url: str, site: SiteSource) -> bool:
     lowered = url.lower()
-    if not same_site(url, site) or any(part in lowered for part in site.exclude_url_parts):
+    if not same_site(url, site) or any(part in lowered for part in site.exclude_url_parts + site.stale_url_parts):
+        return False
+    if TECHNICAL_FILE.search(lowered):
         return False
     return not re.search(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?|mp4|css|js)$", lowered)
+
+
+def page_key(url: str) -> str:
+    """Adresse sans http/https ni majuscules, pour comparer un lien du menu et une page."""
+    return normalize(url).split("://", 1)[1].lower()
 
 
 class SiteCrawler:
@@ -166,6 +177,23 @@ class SiteCrawler:
                 if link not in seen and allowed_url(link, self.site):
                     queue.append((link, depth + 1))
         return list(seen)
+
+    def menu_links(self) -> list[str]:
+        """Adresses des pages du site liées depuis l'accueil, dans l'ordre ; vide si l'accueil est illisible."""
+        home = normalize(self.site.base_url)
+        res = self.fetch(home)
+        if res.status != 200:
+            return []
+        links = {}
+        for a in BeautifulSoup(res.html, "html.parser").find_all("a", href=True):
+            url = urljoin(self.site.base_url, a["href"])
+            if same_site(url, self.site) and page_key(url) != page_key(home):
+                links.setdefault(page_key(url), normalize(url).replace("http://", "https://", 1))
+        return list(links.values())
+
+    def menu_pages(self) -> set[str]:
+        """Les mêmes pages sous forme de clés `page_key`, pour comparer."""
+        return {page_key(url) for url in self.menu_links()}
 
     def program_candidates(self, urls: list[str]) -> list[str]:
         """Pages à analyser en priorité : celles dont l'URL ressemble à une formation, puis les autres."""

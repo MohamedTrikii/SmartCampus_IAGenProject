@@ -161,6 +161,10 @@ def test_interactive_interview_follow_up_scoring_and_unreliable_detection(client
 def test_llm_evaluation_clamps_criteria_and_teacher_scope(client, db):
     admin = login(client, *ADMIN)
     _seed_question_bank(client, admin)
+    # un QCM lié à un dossier compte au moins 5 questions, même si le candidat en demande 3
+    for n in (1, 2):
+        extra = {**BANK_QUESTIONS[0], "prompt": f"{BANK_QUESTIONS[0]['prompt']} (variante {n})"}
+        assert client.post(f"{API}/programs/IIT-ING-GI/question-bank", json=extra, headers=admin).status_code == 201
 
     cand = register(client, "cand-llm-eval@test.tn")
     headers = login(client, cand["email"], "motdepasse1")
@@ -240,8 +244,8 @@ def test_llm_evaluation_clamps_criteria_and_teacher_scope(client, db):
     open_eval = next(e for e in report["question_evaluations"] if e["question_type"] == "ouverte")
     # 99 borné au max_points (5.00) + 4.50 = 9.50 / 10.00
     assert open_eval["score"] == "9.50"
-    assert report["total_score"] == "19.50"
-    assert report["max_score"] == "20.00"
+    assert report["total_score"] == "27.50"
+    assert report["max_score"] == "28.00"
     assert report["level_assessment"] == "avance"
 
     # Le dossier lié passe à prete_entretien (jamais acceptee/refusee)
@@ -387,7 +391,7 @@ def test_chat_agent_conducts_interactive_interview(client, session_id, db):
         assert r1.status_code == 200, r1.text
         cid = r1.json()["conversation_id"]
         # start_interview est une action (SA-63) : le backend demande d'abord l'accord du candidat
-        assert "tu confirmes" in r1.json()["reply"].lower()
+        assert "confirmez-vous" in r1.json()["reply"].lower()
         assert db.scalar(select(InterviewSession.id)) is None
         db.rollback()
 

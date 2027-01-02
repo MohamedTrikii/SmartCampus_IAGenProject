@@ -58,8 +58,13 @@ def evaluate_orientation(context: ToolContext, params: OrientationParams) -> dic
     result = evaluate(active_rules(context.db), {**ProfileIn().model_dump(), **profile}, programs)
 
     formations = []
+    unknown = False  # au moins une formation sans condition d'accès saisie par un responsable
     for p in result.programs:
-        line = {"code": p.code, "nom": p.name, "etablissement": p.institution, "statut": p.status}
+        statut = p.status if p.has_conditions else "conditions_non_renseignees"
+        unknown = unknown or not p.has_conditions
+        line = {"code": p.code, "nom": p.name, "etablissement": p.institution, "statut": statut}
+        if p.conditions and not p.reasons:
+            line["conditions_publiees"] = p.conditions
         if p.reasons:
             line["raisons"] = p.reasons
         if p.missing_fields:
@@ -83,6 +88,10 @@ def evaluate_orientation(context: ToolContext, params: OrientationParams) -> dic
     if result.questions:
         response["consigne"] = ("Il manque des informations : pose d'abord la première question au candidat, "
                                 "sans proposer de formation.")
+    elif unknown:
+        response["consigne"] = ("Statut conditions_non_renseignees : les conditions d'accès ne sont pas connues. Ne dis "
+                                "jamais au candidat qu'il est accepté ou éligible : il doit les vérifier auprès de "
+                                "l'établissement.")
     if missing:
         response["codes_introuvables"] = missing
     return response

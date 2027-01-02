@@ -39,7 +39,8 @@ Chaque sprint correspond à une **itération** du champ *Sprint* du tableau et �
 - **Sprint** : itération (Sprint 0, 1, 2…).
 - **Type** : Epic, Story, Tâche, Anomalie, Spike (étude).
 - **Epic** : EP-01 Cadrage et conception · EP-02 Socle technique · EP-03 LLM et évaluation · EP-04 Gestion documentaire ·
-  EP-05 RAG · EP-06 Agent IA et orientation · EP-07 Services au candidat.
+  EP-05 RAG · EP-06 Agent IA et orientation · EP-07 Services au candidat · EP-08 Interface candidat ·
+  EP-09 Dashboard responsable · EP-10 Intégration et version pilote.
 - **Priorité** (MoSCoW) : Must, Should, Could, Won't (cette version).
 - **Points** : estimation relative en suite de Fibonacci (1, 2, 3, 5, 8, 13), fixée en planning poker.
 - **Domaine** : label `agent`, `rag`, `documents`, `évaluation`, `frontend`, `sécurité`, `infra`, `documentation`.

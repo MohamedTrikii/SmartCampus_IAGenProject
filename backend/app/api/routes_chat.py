@@ -13,26 +13,31 @@ Qui voit quoi :
 """
 import logging
 import os
+import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.agent.account import login_note, login_required
 from app.agent.graph import NoTools, run_agent
 from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
-from app.agent.security import PENDING_KEY, new_pending, resolve_pending
+from app.agent.security import PENDING_KEY, PENDING_MINUTES, new_pending, resolve_pending
 from app.agent.tools import REGISTRY
+from app.agent.tools.documents import presearch_block
 from app.api.deps import CurrentUser, DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
 from app.api.routes_rules import active_rules
 from app.api.schemas import (
     ChatIn,
     ChatOut,
+    ChatPendingActionOut,
+    ChatSourceOut,
     ConversationOut,
     MessageOut,
     RagAskIn,
@@ -41,10 +46,13 @@ from app.api.schemas import (
 )
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.db.models import Conversation, Message, MessageRole, Program, User, UserRole, VisitorSession
+from app.core.rate_limit import chat_rate_limit
+from app.db.models import Conversation, Message, MessageRole, OfficialDocument, Program, User, UserRole, VisitorSession
 from app.db.models_rules import RuleKind
+from app.domain.grounding import check_reply
 from app.domain.rules import describe_rule
 from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
+from app.llm.derja import vocabulary_note
 from app.llm.language import detect_language
 from app.services.jev import JevClassifier
 from app.services.rag_answer import RagAnswerService
@@ -199,6 +207,46 @@ def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: 
         raise _llm_down(db, exc)
 
 
+def _public_url(url: str | None) -> str | None:
+    """Seules les adresses web sont données au navigateur (jamais un chemin de fichier)."""
+    return url if url and url.lower().startswith(("https://", "http://")) else None
+
+
+def add_document_urls(db, sources: list[ChatSourceOut] | None) -> None:
+    """Un PDF synchronisé est relié à sa fiche par l'identifiant : son adresse officielle est sur la fiche."""
+    for source in sources or []:
+        if source.url is None and source.document_id.isdecimal():
+            document = db.get(OfficialDocument, int(source.document_id))
+            source.url = _public_url(document.source_url) if document else None
+
+
+def cited_sources(reply: str, consulted: list) -> tuple[str, list[ChatSourceOut] | None]:
+    """Sources documentaires réellement citées [n] dans la réponse du chat (SA-100).
+
+    Un numéro qui ne correspond à aucun passage consulté est retiré du texte : le modèle ne peut pas inventer une
+    référence. Sans passage consulté pendant ce tour, la réponse est laissée telle quelle."""
+    if not consulted:
+        return reply, None
+    by_ref = dict(consulted)
+    cited: list[int] = []
+
+    def check(match: re.Match[str]) -> str:
+        ref = int(match.group(1))
+        if ref in by_ref:
+            if ref not in cited:
+                cited.append(ref)
+            return match.group(0)
+        log.warning("référence documentaire inventée par le modèle : retirée")
+        return ""
+
+    cleaned = re.sub(r" ?\[(\d+)\]", check, reply).strip()
+    sources = [ChatSourceOut(ref=ref, document_id=by_ref[ref].document_id, titre=by_ref[ref].title,
+                             version=by_ref[ref].version, page=by_ref[ref].page, section=by_ref[ref].section,
+                             url=_public_url(by_ref[ref].url))
+               for ref in sorted(cited)]
+    return cleaned, sources or None
+
+
 def get_semantic_search(db: DbDep) -> SemanticSearchService:
     return SemanticSearchService(db)
 
@@ -210,6 +258,7 @@ def get_jev_classifier() -> JevClassifier:
 @router.post(
     "/ask",
     response_model=RagAskOut,
+    dependencies=[Depends(chat_rate_limit)],
     summary="Répondre à une question à partir des documents officiels",
     description=(
         "Recherche uniquement les documents validés accessibles aux candidats, "
@@ -276,7 +325,8 @@ def ask_with_rag(
                      has_reliable_answer=result.has_reliable_answer)
 
 
-@router.post("/messages", response_model=ChatOut)
+@router.post("/messages", response_model=ChatOut, response_model_exclude_none=True,
+             dependencies=[Depends(chat_rate_limit)])
 def send_message(
     payload: ChatIn, db: DbDep, identity: IdentityDep, request: Request,
     llm: Annotated[LLMClient, Depends(get_llm)],
@@ -310,7 +360,7 @@ def send_message(
         reply = ("Bonjour ! Comment puis-je vous aider ?" if decision.choice == "salutation"
                  else settings.jev_human_reply)
         db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message,
-                       language=language))
+                       language=language, input_mode=payload.input_mode))
         db.flush()
         db.add(Message(conversation_id=conversation.id, role=MessageRole.assistant, content=reply,
                        language=language, model="jev", latency_ms=0))
@@ -322,31 +372,53 @@ def send_message(
     with_tools = bool(executor.schemas())
 
     action_note = _pending_action_note(conversation, executor, payload.message)
-    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db),
-                    agent_instructions() if with_tools else "", action_note, LANG_HINT[language]]
+    # connexion progressive (SA-84) : un visiteur qui veut commencer une démarche est invité à se connecter
+    demarche = login_required(payload.message, identity.user)
     history_messages = [{"role": m.role.value, "content": m.content} for m in history]
+    # extraits des documents officiels cherchés avant la réponse (SA-100) ; vide si rien ne correspond
+    documents_part = presearch_block(context, payload.message, llm) if with_tools else ""
+    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db), documents_part,
+                    agent_instructions() if with_tools else "", action_note, login_note(demarche),
+                    vocabulary_note(payload.message) if settings.dialect_mode == "lexique" else "", LANG_HINT[language]]
     result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
                      executor, with_tools)
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
+    reply, sources = cited_sources(result.reply, context.sources)
+    if not result.pending_action:  # la question de confirmation est écrite par le backend, pas par le modèle
+        checked = check_reply(reply, result.messages[:-1], language)
+        reply = checked.text
+        if checked.removed:
+            log.warning("%d chiffre(s) absent(s) des sources retiré(s) de la réponse", len(checked.removed))
+    add_document_urls(db, sources)
+    pending_out = None
     if result.pending_action:
         # action en attente de l'accord du candidat : exécutée seulement s'il confirme au prochain message
-        conversation.memory = {**(conversation.memory or {}), PENDING_KEY: new_pending(**result.pending_action)}
+        pending = new_pending(**result.pending_action)
+        conversation.memory = {**(conversation.memory or {}), PENDING_KEY: pending}
+        # boutons Confirmer / Annuler de l'interface (SA-83) : ils renvoient un « oui » / « non » ordinaire,
+        # donc la décision reste celle du backend (classify_reply) avec tous ses contrôles
+        pending_out = ChatPendingActionOut(
+            name=pending["name"],
+            expires_at=datetime.fromisoformat(pending["created_at"]) + timedelta(minutes=PENDING_MINUTES),
+        )
 
-    db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language))
+    db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language,
+                   input_mode=payload.input_mode))
     db.flush()  # garantit l'ordre user < assistant
     db.add(
         Message(
             conversation_id=conversation.id,
             role=MessageRole.assistant,
-            content=result.reply,
+            content=reply,
             language=language,
             model=result.model,
             latency_ms=result.latency_ms,
         )
     )
     db.commit()
-    return ChatOut(conversation_id=conversation.id, reply=result.reply, language=language)
+    return ChatOut(conversation_id=conversation.id, reply=reply, language=language, sources=sources,
+                   login_required=demarche, pending_action=pending_out)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

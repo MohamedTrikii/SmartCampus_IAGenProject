@@ -5,6 +5,8 @@ os.environ["LLM_PROVIDER"] = "fake"
 os.environ["ADMIN_EMAIL"] = "admin@smartcampus.local"
 os.environ["ADMIN_PASSWORD"] = "Admin123!"
 os.environ["SYNC_REQUEST_DELAY_S"] = "0"
+os.environ["RAG_INDEX_ON_UPLOAD"] = "false"  # idem
+os.environ["RAG_PRESEARCH"] = "false"  # activée test par test : jamais de modèle E5 chargé en test
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -38,6 +40,16 @@ def _sqlite_connect(dbapi_connection, _record):
 def _sqlite_begin(conn):
     conn.exec_driver_sql("BEGIN")
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Compteurs en mémoire : chaque test repart de zéro, comme avec une base neuve."""
+    from app.core.rate_limit import LIMITER
+
+    LIMITER.reset()
+    yield
+    LIMITER.reset()
 
 
 @pytest.fixture()

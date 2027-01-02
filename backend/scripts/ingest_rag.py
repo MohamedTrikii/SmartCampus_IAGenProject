@@ -2,6 +2,8 @@
 
 Run from the backend directory after applying migrations:
     python -m scripts.ingest_rag
+
+All the files of a corpus are ingested together: the previous passages are replaced in one transaction.
 """
 
 from __future__ import annotations
@@ -12,16 +14,19 @@ import math
 from pathlib import Path
 from typing import Any, Sequence
 
-from sqlalchemy import delete, inspect, text
+from sqlalchemy import String, cast, delete, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.db.models import RagChunk
+from app.db.models import OfficialDocument, RagChunk
 from app.db.session import SessionLocal
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = REPOSITORY_ROOT / "data" / "processed" / "iit_documents_chunked.jsonl"
+# ISB, ISA et 2I2S (scripts.collect_corpus) : même corpus que l'IIT, la recherche n'en consulte qu'un
+SCHOOLS_INPUT = REPOSITORY_ROOT / "data" / "processed" / "ecoles_documents_chunked.jsonl"
+DEFAULT_INPUTS = (DEFAULT_INPUT, SCHOOLS_INPUT)
 DEFAULT_MODEL = settings.rag_embedding_model
 DEFAULT_CORPUS = settings.rag_corpus
 VECTOR_DIMENSION = 768
@@ -53,6 +58,19 @@ def load_chunks(path: Path) -> list[dict[str, Any]]:
 
     if not chunks:
         raise ValueError(f"No chunks found in {path}")
+    return chunks
+
+
+def load_corpus(paths: Sequence[Path]) -> list[dict[str, Any]]:
+    """Passages de tous les fichiers ; un même identifiant dans deux fichiers est une erreur."""
+    chunks = [chunk for path in paths for chunk in load_chunks(path)]
+    if not chunks:
+        raise ValueError("No input file given")
+    seen: set[str] = set()
+    for chunk in chunks:
+        if chunk["chunk_id"] in seen:
+            raise ValueError(f"Duplicate chunk_id {chunk['chunk_id']} across input files")
+        seen.add(chunk["chunk_id"])
     return chunks
 
 
@@ -97,6 +115,21 @@ def build_database_rows(
     return rows
 
 
+def not_indexed_by_app():
+    """Passages venant du fichier JSONL. Ceux d'un PDF indexé par l'application portent l'id de sa fiche."""
+    return RagChunk.document_id.notin_(select(cast(OfficialDocument.id, String)))
+
+
+def replace_corpus(session: Session, rows: Sequence[dict[str, Any]], corpus: str) -> None:
+    """Remplace les passages du fichier JSONL, sans toucher aux PDF indexés depuis l'application (SA-94)."""
+    session.execute(
+        delete(RagChunk).where(RagChunk.corpus == corpus, not_indexed_by_app()),
+        execution_options={"synchronize_session": False},
+    )
+    session.add_all(RagChunk(**row) for row in rows)
+    session.flush()
+
+
 def _check_database(session: Session) -> None:
     bind = session.get_bind()
     if bind.dialect.name != "postgresql":
@@ -111,7 +144,7 @@ def _check_database(session: Session) -> None:
 
 
 def ingest(
-    input_path: Path,
+    input_paths: Sequence[Path],
     model_name: str = DEFAULT_MODEL,
     corpus: str = DEFAULT_CORPUS,
     batch_size: int = 32,
@@ -122,7 +155,7 @@ def ingest(
         raise ValueError("corpus cannot be empty")
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
-    chunks = load_chunks(input_path)
+    chunks = load_corpus(input_paths)
 
     with SessionLocal() as session:
         _check_database(session)
@@ -163,9 +196,7 @@ def ingest(
         rows = build_database_rows(chunks, encoded.tolist(), model_name, corpus)
 
         with session.begin():
-            session.execute(delete(RagChunk).where(RagChunk.corpus == corpus))
-            session.add_all(RagChunk(**row) for row in rows)
-            session.flush()
+            replace_corpus(session, rows, corpus)
 
     return {
         "corpus": corpus,
@@ -178,7 +209,7 @@ def ingest(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
+    parser.add_argument("--input", type=Path, nargs="+", default=list(DEFAULT_INPUTS))
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--corpus", default=DEFAULT_CORPUS)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -186,7 +217,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="validate input/database without embedding or writes")
     args = parser.parse_args()
     report = ingest(
-        input_path=args.input,
+        input_paths=args.input,
         model_name=args.model,
         corpus=args.corpus,
         batch_size=args.batch_size,

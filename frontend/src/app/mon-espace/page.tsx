@@ -3,17 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import MesPreinscriptions from "@/components/MesPreinscriptions";
+import MesNotifications from "@/components/MesNotifications";
+import EmailAConfirmer from "@/components/EmailAConfirmer";
 import { Conversation, listConversations } from "@/lib/api";
+import { loginHref } from "@/lib/navigation";
+import { roleLabel } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/useCurrentUser";
-
-const ROLE_LABELS: Record<string, string> = {
-  candidate: "Candidat",
-  academic_iit: "Responsable académique IIT",
-  academic_isb: "Responsable académique ISB",
-  interviewer: "Responsable entretien",
-  direction: "Direction",
-  admin: "Administrateur",
-};
 
 export default function MonEspacePage() {
   const { user, loading } = useCurrentUser();
@@ -22,7 +18,7 @@ export default function MonEspacePage() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/connexion");
+    if (!loading && !user) router.replace(loginHref("/mon-espace"));
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -41,10 +37,22 @@ export default function MonEspacePage() {
         <dt>Email</dt>
         <dd>{user.email}</dd>
         <dt>Rôle</dt>
-        <dd>{ROLE_LABELS[user.role] ?? user.role}</dd>
+        <dd>{roleLabel(user.role)}</dd>
         <dt>Membre depuis</dt>
         <dd>{new Date(user.created_at).toLocaleDateString("fr-FR")}</dd>
       </dl>
+
+      {user.email_to_confirm && <EmailAConfirmer email={user.email} />}
+      <MesNotifications />
+
+      {user.role === "candidate" && (
+        <>
+          <MesPreinscriptions />
+          <p>
+            <Link href="/qcm">Mes QCM</Link> · <Link href="/rendez-vous">Mes rendez-vous</Link>
+          </p>
+        </>
+      )}
 
       <h2>Mes conversations</h2>
       {error && <p className="error">{error}</p>}
@@ -63,9 +71,6 @@ export default function MonEspacePage() {
         </ul>
       )}
 
-      <p className="muted">
-        Le suivi de votre préinscription, vos QCM et vos rendez-vous apparaîtront ici dans les prochaines versions.
-      </p>
       <Link href="/" className="btn">
         Nouvelle conversation
       </Link>

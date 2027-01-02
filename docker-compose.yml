@@ -21,7 +21,13 @@ services:
     # GPU NVIDIA : ajouter -f docker-compose.gpu.yml (voir ce fichier)
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        # true = le chat cite les documents officiels (image plus lourde, environ 2 Go de mémoire en plus)
+        INSTALL_RAG: ${INSTALL_RAG:-false}
+        # true = message vocal possible (avec STT_PROVIDER=local dans .env)
+        INSTALL_AUDIO: ${INSTALL_AUDIO:-false}
     init: true   # arrêt propre et rapide (transmet le signal d'arrêt à Python)
     env_file: .env
     environment:
@@ -33,6 +39,7 @@ services:
       - ./data:/data:ro   # catalogue officiel lu par scripts/seed.py
       - ./uploads:/app/uploads  # documents déposés par les candidats
       - official_documents_files:/documents
+      - modeles:/root/.cache/huggingface  # modèles E5 et Whisper, téléchargés une seule fois
     depends_on:
       db: { condition: service_healthy }
 
@@ -64,4 +71,5 @@ services:
 volumes:
   pgdata:
   ollama:
+  modeles:
   official_documents_files:

@@ -148,7 +148,7 @@ Chaque transition de statut est effectuée via `app/domain/workflow.py::change_s
 5. **Validation** : le responsable confirme le créneau ou en propose un autre (*Reporté*).
 6. **Confirmation** : un email est envoyé avec la date, le lieu ou le lien de visio.
 7. **Rappel automatique** : envoyé 24 h avant le RDV.
-8. **Suivi** : le candidat peut consulter son RDV, demander un report (2 au maximum) ou l'annuler. En cas d'annulation, le dossier revient à *Prête pour entretien*.
+8. **Suivi** : le candidat peut consulter son RDV, demander un report (2 au maximum) ou l'annuler. En cas d'annulation, le dossier revient à *Prête pour entretien*. Le responsable d'entretien reçoit un message dans les deux cas. Un changement reste possible jusqu'au début du rendez-vous (**TODO : l'équipe peut fixer un délai minimal**).
 9. **Absence de réponse** : si le candidat ne choisit pas de créneau ou si le responsable ne confirme pas sous 48 h, une relance est envoyée (processus P6). Après 2 relances sans réponse du candidat, le dossier est transféré à un conseiller.
 
 Statuts : En attente, Confirmé, Reporté, Annulé, Terminé.

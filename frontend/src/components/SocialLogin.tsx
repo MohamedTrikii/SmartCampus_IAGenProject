@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { listOAuthProviders, OAuthProvider, oauthStartUrl } from "@/lib/api";
+import { oauthReturn } from "@/lib/resume";
+import { useNextPath } from "@/lib/useNextPath";
 
 /** Boutons « Continuer avec … » : seuls les fournisseurs configurés dans le .env du backend apparaissent. */
 export default function SocialLogin() {
   const [providers, setProviders] = useState<OAuthProvider[]>([]);
   const [pending, setPending] = useState<string>();
+  const { next } = useNextPath();
 
   useEffect(() => {
     listOAuthProviders()
@@ -18,6 +21,7 @@ export default function SocialLogin() {
 
   async function go(provider: string) {
     setPending(provider);
+    oauthReturn.save(next); // le fournisseur revient sur /connexion/oauth : on garde la page où revenir (SA-84)
     window.location.assign(await oauthStartUrl(provider));
   }
 

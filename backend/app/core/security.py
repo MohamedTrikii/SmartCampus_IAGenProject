@@ -19,9 +19,9 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(subject: str, role: str) -> str:
+def create_access_token(subject: str, role: str, version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_minutes)
-    return jwt.encode({"sub": subject, "role": role, "exp": expire}, settings.jwt_secret, settings.jwt_algorithm)
+    return jwt.encode({"sub": subject, "role": role, "ver": version, "exp": expire}, settings.jwt_secret, settings.jwt_algorithm)
 
 
 def decode_token(token: str) -> dict:

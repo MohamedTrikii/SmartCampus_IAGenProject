@@ -132,6 +132,13 @@ def test_real_client_wraps_network_errors(monkeypatch):
     [
         ("Quelles sont les conditions d'accès à la licence ?", "fr"),
         ("chnowa el far9 bin prepa w licence ?", "arabizi"),
+        # Arabizi mêlé de français : deux marqueurs tunisiens suffisent (SA-58)
+        ("chnouma les conditions bech na3mel échange fel kharej ?", "arabizi"),
+        ("kifech ysir l'admission fel cycle ingénieur ?", "arabizi"),
+        # niveaux d'études (L3, M2, S5, MP2) : chiffres collés à une lettre, mais bien du français
+        ("Quelles sont les conditions pour la L3 et le M2 ?", "fr"),
+        ("Je veux passer de la L2 en L3 puis en M2", "fr"),
+        ("Prépa MP2 ou PC2 : quelle différence ?", "fr"),
         ("نحب نقرا informatique، شنوة الفرق؟", "tn"),
         ("ما هي شروط القبول في الهندسة؟", "ar"),
     ],
