@@ -14,8 +14,8 @@ Réglage `DIALECT_MODE` dans `.env` :
 
 | Valeur | Recherche dans les documents | Chat |
 |---|---|---|
-| `llm` (défaut) | question reformulée par le modèle (un appel de plus) ; lexique si le modèle ne répond pas | inchangé |
-| `lexique` | question traduite mot à mot, sans appel au modèle | le sens des mots reconnus est donné au modèle |
+| `llm` | question reformulée par le modèle (un appel de plus) ; lexique si le modèle ne répond pas | inchangé |
+| `lexique` (défaut) | question traduite mot à mot, sans appel au modèle | le sens des mots reconnus est donné au modèle |
 
 ## Ce qui est mesuré
 
@@ -27,15 +27,38 @@ Bon passage officiel trouvé dans les 5 premiers (`hit@5`), vrai encodeur E5, tu
 | Série N (24), jamais vues | 33 % | 50 % | à mesurer |
 | Série P (24), jamais vues, après ajout des terminaisons | 29 % | 62 % | à mesurer |
 
+Mesure du 02/01/2027, avec les extraits élargis (`docs/rag-recherche-reponse.md` § 11) : la réponse est dans le texte donné au
+modèle pour 19 questions sur 24 de la **série S**, écrite avant d'enrichir le lexique. Une quarantaine d'entrées ajoutées
+ensuite n'ont rien changé sur cette série (19 / 24) : elles n'aident que les questions dont elles viennent (série N : 20 → 24).
+
 Le 83 % est donc flatteur : **sur des questions nouvelles, compter 50 à 62 %**. Les séries N et P
 (`llm-eval/rag/questions_dialecte.jsonl`) ont été écrites par l'auteur du lexique, pas par des lycéens.
 
+## Pourquoi le lexique par défaut
+
+Vraies réponses du chat sur Kaggle (02/01/2027, tunisien et Arabizi, réponses contenant les faits attendus) :
+
+| Modèle | Réglage | Banc SA-57 (32) | Série N (24) | Série P (24) |
+|---|---|---:|---:|---:|
+| `qwen2.5:3b` | `llm` | 21 | 5 | 8 |
+| `qwen2.5:3b` | `lexique` | 22 | 7 | 14 |
+| `qwen2.5:7b-instruct` | `llm` | 22 | 9 | 10 |
+| `qwen2.5:7b-instruct` | `lexique` | **30** | **14** | **16** |
+
+Le lexique gagne dans chaque cas et évite un appel au modèle. Mesuré avant les derniers mots ajoutés au lexique.
+
+## Réponse en français
+
+Mesuré avec le vrai `qwen2.5:3b` (01/01/2027) : il comprend une partie du tunisien mais ne sait pas l'écrire (mots sans
+sens, phrases en boucle). Par défaut (`CHAT_DIALECT_REPLY=fr`), le candidat écrit comme il veut et le chat répond **en
+français** ; une phrase fixe dans sa langue le lui explique au début de la conversation. `CHAT_DIALECT_REPLY=same` rétablit
+la réponse dans la langue du candidat, pour un modèle qui la maîtrise. Les trois phrases fixes (`FRENCH_REPLY_NOTE`,
+`backend/app/api/routes_chat.py`) sont **à relire par l'équipe**.
+
 ## Ce qui reste à faire
 
-1. Lancer `llm-eval/kaggle_essai_chat.ipynb` : il compare les deux réglages avec deux modèles, sur les vraies réponses.
-   **Le réglage par défaut ne change qu'après ce résultat.**
-2. Faire relire le lexique par l'équipe, et ajouter les mots que les candidats emploient vraiment.
-3. Écrire de nouvelles questions avec des personnes extérieures, sans regarder le lexique.
+1. Faire relire le lexique par l'équipe, et ajouter les mots que les candidats emploient vraiment.
+2. Écrire de nouvelles questions avec des personnes extérieures, sans regarder le lexique.
 
 Pour ajouter un mot : une ligne « sens français : variantes » dans `derja.py`. Ne pas ajouter un mot à plusieurs sens
 (`jem3a` : semaine ou université).

@@ -49,7 +49,10 @@ def search(monkeypatch):
 
 @pytest.fixture()
 def presearch(monkeypatch):
+    """Pré-recherche de l'agent ; la réponse directe a ses tests dans test_direct_answer.py."""
     monkeypatch.setattr(documents.settings, "rag_presearch", True)
+    monkeypatch.setattr(documents.settings, "chat_direct_answers", False)
+    monkeypatch.setattr(documents.settings, "chat_dialect_reply", "same")
 
 
 @pytest.fixture(autouse=True)
@@ -138,7 +141,8 @@ def test_presearch_gives_excerpts_even_when_the_model_calls_no_tool(client, sess
     assert body["sources"][0]["titre"] == "Pièces à fournir"
 
 
-def test_presearch_rewrites_a_dialect_question_in_french_before_searching(client, session_id, search, presearch):
+def test_presearch_rewrites_a_dialect_question_in_french_before_searching(client, session_id, search, presearch, monkeypatch):
+    monkeypatch.setattr(documents.settings, "dialect_mode", "llm")
     llm = RewritingLLM(LLMResult("Quels documents faut-il pour l'inscription ?", "qwen", 2),  # reformulation
                        LLMResult("Lezmek relevé el bac [2].", "qwen", 5))
     body = chat(client, session_id, llm, "chnouma les papiers elli lezmin bech nsajel ?").json()

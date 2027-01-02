@@ -77,7 +77,7 @@ def search_documents(context: ToolContext, params: SearchDocumentsParams) -> dic
     return {"extraits": extraits, "consigne": ANSWER_RULES}
 
 
-def presearch_block(context: ToolContext, question: str, llm: LLMClient | None = None) -> str:
+def presearch_block(context: ToolContext, question: str, llm: LLMClient | None = None, query: str | None = None) -> str:
     """Extraits officiels cherchés avant la réponse (RAG_PRESEARCH), à ajouter au prompt système.
 
     La question en dialecte ou en Arabizi est d'abord reformulée en français (RAG_QUERY_REWRITE, SA-58).
@@ -87,7 +87,9 @@ def presearch_block(context: ToolContext, question: str, llm: LLMClient | None =
         return ""
     if len(question.split()) < PRESEARCH_MIN_WORDS:
         return ""
-    query = (search_query(question, llm) if llm is not None else question).strip()[:300]
+    if query is None:  # sinon : question déjà reformulée par l'appelant
+        query = search_query(question, llm) if llm is not None else question
+    query = query.strip()[:300]
     if len(query) < 3:
         return ""
     result = search_documents(context, SearchDocumentsParams(query=query))

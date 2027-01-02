@@ -4,6 +4,7 @@ Toute API compatible OpenAI fonctionne (Ollama, vLLM, LM Studio, Groq, OpenRoute
 POST {LLM_BASE_URL}/chat/completions. Changer de modèle = changer LLM_MODEL / LLM_BASE_URL dans .env.
 `LLM_PROVIDER=fake` renvoie une réponse déterministe (tests, CI, démo sans GPU).
 """
+import copy
 import json
 import time
 from dataclasses import dataclass, field
@@ -33,6 +34,10 @@ class LLMUnavailable(Exception):
         self.status_code = status_code  # ex. 400 : requête refusée (modèle sans support des outils)
 
 
+class LLMBadOutput(LLMUnavailable):
+    """Le serveur a répondu, mais la réponse est vide ou illisible : un autre essai peut réussir."""
+
+
 @dataclass
 class ToolCall:
     """Appel d'outil demandé par le LLM (format OpenAI, arguments décodés)."""
@@ -48,6 +53,7 @@ class LLMResult:
     model: str
     latency_ms: int
     tool_calls: list[ToolCall] = field(default_factory=list)  # vide = réponse finale au candidat
+    truncated: bool = False  # longueur maximale atteinte
 
 
 def parse_tool_calls(message: dict) -> list[ToolCall]:
@@ -68,6 +74,14 @@ def parse_tool_calls(message: dict) -> list[ToolCall]:
 
 
 class LLMClient:
+    max_tokens: int | None = None  # None = LLM_MAX_TOKENS
+
+    def limited(self, max_tokens: int) -> "LLMClient":
+        """Même client, avec des réponses plus courtes (chat)."""
+        client = copy.copy(self)
+        client.max_tokens = max_tokens
+        return client
+
     def __init__(self, provider: str | None = None):
         self.provider = provider or settings.llm_provider
 
@@ -92,6 +106,8 @@ class LLMClient:
                 json={
                     "model": settings.llm_model, "messages": messages,
                     "temperature": settings.llm_temperature if temperature is None else temperature,
+                    # sans limite, un petit modèle qui boucle écrit jusqu'à LLM_TIMEOUT_S (SA-58)
+                    "max_tokens": self.max_tokens or settings.llm_max_tokens,
                     **({"tools": tools} if tools else {}),
                 },
                 timeout=settings.llm_timeout_s,
@@ -105,9 +121,11 @@ class LLMClient:
                 raise ValueError("réponse vide")
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
             status_code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-            raise LLMUnavailable(exc.__class__.__name__, status_code) from exc
+            # 500 : Ollama n'a pas su lire l'appel d'outil écrit par le modèle
+            bad_output = status_code == 500 or not isinstance(exc, httpx.HTTPError)
+            raise (LLMBadOutput if bad_output else LLMUnavailable)(exc.__class__.__name__, status_code) from exc
         return LLMResult(content, data.get("model", settings.llm_model), int((time.perf_counter() - start) * 1000),
-                         tool_calls)
+                         tool_calls, truncated=data["choices"][0].get("finish_reason") == "length")
 
 
 def get_llm() -> LLMClient:

@@ -141,7 +141,8 @@ class MemorySearch(SemanticSearchService):
                 break
             c = self.chunks[i]
             chunk = SimpleNamespace(
-                chunk_id=c["chunk_id"], document_id=c["document_id"], content_text=c["text"],
+                chunk_id=c["chunk_id"], document_id=c["document_id"], chunk_index=c["chunk_index"],
+                content_text=c["text"],
                 embedding=self.vectors[i].tolist(),
                 chunk_metadata={"title": c["title"], "url": c["url"], "section_title": c.get("section_title")},
             )

@@ -110,7 +110,7 @@ def test_refusal_cancels(client, session_id, db, booking):
 def test_other_topic_drops_the_action(client, session_id, db, booking):
     cid = propose(client, session_id)
     chat(client, session_id, ScriptedLLM(LLMResult("La prépa dure 2 ans.", "qwen", 1)), "w el prepa kaddech ?", cid)
-    chat(client, session_id, ScriptedLLM(LLMResult("?", "qwen", 1)), "oui", cid)  # trop tard : plus d'action
+    chat(client, session_id, ScriptedLLM(LLMResult("Oui à quoi ?", "qwen", 1)), "oui", cid)  # trop tard : plus d'action
     assert booking == [] and journal(db)[-1] == ("demo_booking", "cancelled")
 
 

@@ -90,7 +90,7 @@ def _pages(*urls):
     """Passages tous différents, du plus proche au moins proche."""
     def vector(i):
         return [1.0 if j == i else 0.0 for j in range(len(urls))]
-    return [(SimpleNamespace(chunk_id=url, document_id=url, chunk_metadata={"url": url}, content_text=url,
+    return [(SimpleNamespace(chunk_id=url, chunk_index=0, document_id=url, chunk_metadata={"url": url}, content_text=url,
                              embedding=vector(i)), "Titre", 0.9 - i / 100) for i, url in enumerate(urls)]
 
 
@@ -109,13 +109,13 @@ def test_without_a_named_school_the_other_sites_do_not_take_every_place(monkeypa
 
 def test_search_deduplicates_exact_and_near_duplicate_passages_by_best_score():
     chunks = [
-        SimpleNamespace(chunk_id="best", document_id="doc-1", chunk_metadata={"page_number": 3},
+        SimpleNamespace(chunk_id="best", chunk_index=0, document_id="doc-1", chunk_metadata={"page_number": 3},
                         content_text="Conditions d'accès à la licence.", embedding=[1.0, 0.0]),
-        SimpleNamespace(chunk_id="exact", document_id="doc-1", chunk_metadata={},
+        SimpleNamespace(chunk_id="exact", chunk_index=0, document_id="doc-1", chunk_metadata={},
                         content_text="  CONDITIONS d'accès à la licence. ", embedding=[0.0, 1.0]),
-        SimpleNamespace(chunk_id="near", document_id="doc-1", chunk_metadata={},
+        SimpleNamespace(chunk_id="near", chunk_index=0, document_id="doc-1", chunk_metadata={},
                         content_text="Conditions d'accès à la licence (suite).", embedding=[0.999, 0.01]),
-        SimpleNamespace(chunk_id="other", document_id="doc-2", chunk_metadata={},
+        SimpleNamespace(chunk_id="other", chunk_index=0, document_id="doc-2", chunk_metadata={},
                         content_text="Autre texte.", embedding=[0.0, 1.0]),
     ]
     rows = [(chunk, "Titre document", score) for chunk, score in zip(chunks, [0.92, 0.8, 0.85, 0.7])]
@@ -305,9 +305,9 @@ def test_expiry_accepts_iso_formats_and_excludes_unreadable_dates(value, expired
 
 def test_search_skips_expired_passages():
     chunks = [
-        SimpleNamespace(chunk_id="old", document_id="doc-1", chunk_metadata={"expires_at": "2020-01-01Z"},
+        SimpleNamespace(chunk_id="old", chunk_index=0, document_id="doc-1", chunk_metadata={"expires_at": "2020-01-01Z"},
                         content_text="Ancien calendrier.", embedding=[1.0, 0.0]),
-        SimpleNamespace(chunk_id="ok", document_id="doc-2", chunk_metadata={"expires_at": "2999-01-01T00:00:00Z"},
+        SimpleNamespace(chunk_id="ok", chunk_index=0, document_id="doc-2", chunk_metadata={"expires_at": "2999-01-01T00:00:00Z"},
                         content_text="Calendrier en vigueur.", embedding=[0.0, 1.0]),
     ]
     service = SemanticSearchService(db=None, embedder=FakeEmbedder())
@@ -357,6 +357,7 @@ def test_ask_api_without_candidate_id_saves_question_and_answer_in_conversation(
 
 
 def test_search_query_rewrites_dialect_in_french_and_keeps_french_questions(monkeypatch):
+    monkeypatch.setattr(settings, "dialect_mode", "llm")
     monkeypatch.setattr(settings, "rag_query_rewrite", True)
     llm = RecordingLLM(content="Quelles sont les conditions d'admission ?\nexplication inutile")
 
@@ -371,6 +372,7 @@ def test_search_query_rewrites_dialect_in_french_and_keeps_french_questions(monk
 
 
 def test_search_query_keeps_the_school_lost_by_the_rewriting(monkeypatch):
+    monkeypatch.setattr(settings, "dialect_mode", "llm")
     monkeypatch.setattr(settings, "rag_query_rewrite", True)
     llm = RecordingLLM(content="Quel est votre numéro de téléphone ?")
     assert search_query("chnowa noumrou el téléphone mta3 ISB ?", llm) == "Quel est votre numéro de téléphone ? (ISB)"
@@ -389,6 +391,7 @@ def test_search_query_falls_back_to_the_lexicon_when_llm_is_down(monkeypatch):
 
 
 def test_answer_searches_with_rewritten_query_but_answers_the_original_question(monkeypatch):
+    monkeypatch.setattr(settings, "dialect_mode", "llm")
     monkeypatch.setattr(settings, "rag_query_rewrite", True)
     searched = []
 

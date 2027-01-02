@@ -131,6 +131,11 @@ donner la raison officielle pour une formation non éligible → finir par l'ave
 - Prompt système : consignes du chat, contexte officiel (catalogue), règles des responsables, consignes
   d'utilisation des outils (`app/agent/prompts.py`), langue du candidat. Le catalogue reste dans le prompt : si le
   modèle n'appelle pas d'outil, il garde les mêmes informations qu'au Sprint 1.
+- **Question d'information** (frais, durée, documents, débouchés…) : l'agent n'est pas appelé, la réponse vient directement
+  des extraits officiels (`app/services/direct_answer.py`, `docs/rag-recherche-reponse.md` § 11). L'agent garde les
+  démarches, l'orientation personnelle, l'entretien en cours, l'action à confirmer et la conversation.
+- Réponse vide, illisible ou en boucle (`app/llm/quality.py`) : un nouvel essai sans outils, puis un message fixe qui invite
+  à reformuler. Le 503 est réservé à une vraie panne du modèle.
 - Seuls le message du candidat et la réponse finale sont enregistrés (avec la latence totale) ; les échanges avec
   les outils ne sont pas rejoués dans l'historique.
 - Une action en attente est gardée dans `conversations.memory["pending_action"]` (exécution après accord, § 6 bis).

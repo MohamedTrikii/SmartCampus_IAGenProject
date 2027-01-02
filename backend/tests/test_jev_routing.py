@@ -125,5 +125,5 @@ def test_pending_action_is_dropped_not_kept_by_jev(client, session_id, db, booki
     chat(client, session_id, ScriptedLLM(LLMResult("Bonjour !", "qwen", 1)), message, cid)
     assert fake.calls == []
     fake.choice = "autre"
-    chat(client, session_id, ScriptedLLM(LLMResult("?", "qwen", 1)), "oui", cid)  # trop tard : plus d'action
+    chat(client, session_id, ScriptedLLM(LLMResult("Oui à quoi ?", "qwen", 1)), "oui", cid)  # trop tard : plus d'action
     assert booking == [] and journal(db)[-1] == ("demo_booking", "cancelled")
