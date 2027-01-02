@@ -59,6 +59,14 @@ class Settings(BaseSettings):
     # Agent (docs/agent.md) : nombre maximal de tours d'outils avant une réponse obligatoire (latence bornée)
     agent_enabled: bool = True  # False = chat du Sprint 1 (aucun outil)
     agent_max_steps: int = 3
+    # Jev (app/services/jev.py) : réponse à une demande de conseiller, modifiable par JEV_HUMAN_REPLY.
+    # TODO : ajouter le contact officiel de l'établissement (à obtenir ; jamais une adresse personnelle).
+    jev_human_reply: str = (
+        "Je ne peux pas vous mettre en relation directe avec un conseiller depuis ce chat. Si votre dossier de "
+        "préinscription est prêt pour l'entretien, vous pouvez réserver un créneau dans la rubrique « Rendez-vous » "
+        "avec votre compte candidat. Pour toute autre demande, contactez directement votre établissement."
+    )
+    jev_timeout_s: float = 2.0
     # outils coupés sans toucher au code, ex. AGENT_DISABLED_TOOLS=["list_institutions"] (registre : app/agent/)
     agent_disabled_tools: list[str] = []
 
