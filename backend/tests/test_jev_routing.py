@@ -2,8 +2,12 @@
 import pytest
 
 from app.api.routes_chat import get_jev_classifier
+from app.core.config import Settings
+from app.llm.client import LLMResult
 from app.main import app
 from app.services.jev import JevDecision
+from tests.test_agent_graph import ScriptedLLM
+from tests.test_agent_security import booking, chat, journal, propose  # noqa: F401
 from tests.test_chat import RecordingLLM, recording_llm  # noqa: F401
 
 API = "/api/v1/chat/messages"
@@ -80,3 +84,46 @@ def test_missing_api_key_keeps_existing_llm_behavior(client, session_id, recordi
     use_jev(fake)
     assert send(client, session_id, "Bonjour").status_code == 200
     assert fake.calls == [] and len(recording_llm.calls) == 1
+
+
+def test_default_human_reply_has_no_email_address():
+    reply = Settings.model_fields["jev_human_reply"].default
+    assert "@" not in reply and "Rendez-vous" in reply
+
+
+@pytest.mark.parametrize("message", [
+    "Je veux prendre un rendez-vous avec un conseiller",
+    "Je voudrais reporter mon RDV avec le conseiller",
+    "n7eb na5ou rdv m3a conseiller",
+    "نحب نحجز موعد",
+])
+def test_appointment_request_is_left_to_the_agent(client, session_id, recording_llm, use_jev, monkeypatch, message):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    fake = FakeJev("humain")
+    use_jev(fake)
+    assert send(client, session_id, message).status_code == 200
+    assert fake.calls == [] and len(recording_llm.calls) == 1
+
+
+def test_visitor_asking_for_an_appointment_is_still_invited_to_sign_in(client, session_id, recording_llm, use_jev,
+                                                                     monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    use_jev(FakeJev("humain"))
+    response = send(client, session_id, "Je veux prendre un rendez-vous avec un conseiller")
+    assert response.json()["login_required"] == "rendez_vous"
+
+
+@pytest.mark.parametrize(("choice", "message"), [("salutation", "Bonjour"), ("humain", "Je veux un conseiller")])
+def test_pending_action_is_dropped_not_kept_by_jev(client, session_id, db, booking, use_jev, monkeypatch, choice,
+                                                  message):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    fake = FakeJev("question")
+    use_jev(fake)
+    cid = propose(client, session_id)
+    fake.calls.clear()
+    fake.choice = choice
+    chat(client, session_id, ScriptedLLM(LLMResult("Bonjour !", "qwen", 1)), message, cid)
+    assert fake.calls == []
+    fake.choice = "autre"
+    chat(client, session_id, ScriptedLLM(LLMResult("?", "qwen", 1)), "oui", cid)  # trop tard : plus d'action
+    assert booking == [] and journal(db)[-1] == ("demo_booking", "cancelled")

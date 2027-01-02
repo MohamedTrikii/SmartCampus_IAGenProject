@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.agent.account import login_note, login_required
+from app.agent.account import login_note, login_required, normalize, required_demarche
 from app.agent.graph import NoTools, run_agent
 from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
@@ -255,6 +255,19 @@ def get_jev_classifier() -> JevClassifier:
     return JevClassifier()
 
 
+# rendez-vous cité dans le message, même sans verbe de réservation (« reporter mon rdv avec le conseiller »)
+_APPOINTMENT = re.compile(r"\brendez-?\s?vous\b|\brdv\b|\bmaw3ed|موعد")
+
+
+def _jev_allowed(conversation: Conversation, message: str) -> bool:
+    """Jev ne court-circuite jamais l'agent quand celui-ci a un travail à faire :
+    - action en attente : tout message doit l'exécuter ou l'abandonner (_pending_action_note, SA-63) ;
+    - démarche ou rendez-vous demandé : c'est le flux habituel qui le traite (SA-76, SA-84, SA-90)."""
+    if (conversation.memory or {}).get(PENDING_KEY):
+        return False
+    return required_demarche(message) is None and not _APPOINTMENT.search(normalize(message))
+
+
 @router.post(
     "/ask",
     response_model=RagAskOut,
@@ -351,7 +364,7 @@ def send_message(
     # Jev ne produit pas de réponse : il ne détourne que les salutations seules
     # et les demandes explicites de conseiller. Toute panne revient au flux actuel.
     decision = None
-    if os.getenv("TYPESAFE_API_KEY", "").strip():
+    if os.getenv("TYPESAFE_API_KEY", "").strip() and _jev_allowed(conversation, payload.message):
         try:
             decision = jev.classify(payload.message)
         except Exception as exc:
