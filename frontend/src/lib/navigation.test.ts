@@ -25,7 +25,7 @@ describe("menu selon le rôle", () => {
   });
 
   it("les documents officiels sont réservés à l'administrateur", () => {
-    expect(hrefs(gestionPagesFor("admin"))).toEqual(["/gestion/documents", "/gestion/catalogue", "/gestion/regles", "/gestion/dossiers"]);
+    expect(hrefs(gestionPagesFor("admin"))).toEqual(["/gestion/documents", "/gestion/catalogue", "/gestion/regles", "/gestion/dossiers", "/gestion/avis"]);
     expect(hrefs(gestionPagesFor("academic_iit"))).toEqual(["/gestion/catalogue", "/gestion/regles", "/gestion/dossiers"]);
     expect(hrefs(gestionPagesFor("interviewer"))).toEqual(["/gestion/dossiers"]);
     expect(gestionPagesFor("candidate")).toEqual([]);

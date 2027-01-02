@@ -238,3 +238,10 @@ button.link.danger { color: #b91c1c; font-size: 0.85rem; }
 .json-pre { background: #111827; color: #f9fafb; padding: 8px; border-radius: 8px; overflow-x: auto; font-size: 0.78rem; max-height: 220px; }
 .error-list { margin: 6px 0 0; padding-left: 18px; color: #b91c1c; font-size: 0.85rem; }
 @media (max-width: 860px) { .catalog-split { grid-template-columns: minmax(0, 1fr); } .admin-shell .data-table { display: block; overflow-x: auto; } .course-grid { grid-template-columns: 1fr; } .course-grid .span-2 { grid-column: span 1; } }
+
+/* --- avis sur une réponse du chat (SA-58) --- */
+.feedback { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
+.feedback button { min-width: 36px; min-height: 32px; border: 1px solid #d1d5db; border-radius: 8px; background: var(--panel); cursor: pointer; }
+.feedback button[aria-pressed="true"] { border-color: var(--primary); background: #dbeafe; }
+.feedback-list p { margin: 0 0 6px; }
+.feedback-list .reply { white-space: pre-wrap; }

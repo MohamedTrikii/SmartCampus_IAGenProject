@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import MessageFeedback from "@/components/MessageFeedback";
 import VoiceInput from "@/components/VoiceInput";
 import { ApiError, ChatMessage, InputMode, listConversations, listMessages, sendMessage } from "@/lib/api";
 import { CANCEL_WORD, CONFIRM_WORD, actionState, keepSources, sourceHref, sourceLabel } from "@/lib/answer";
 import { chatHistory } from "@/lib/chatHistory";
 import { ChatErrorInfo, MESSAGE_MAX_LENGTH, describeChatError } from "@/lib/chatErrors";
 import { PendingResume, accountLinks, demarcheLabel, pendingResume } from "@/lib/resume";
+import { canJudge, withFeedback } from "@/lib/feedback";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import { addTranscript } from "@/lib/voice";
 
@@ -185,6 +187,7 @@ export default function ChatPage() {
       const updated: ChatMessage[] = [
         ...withQuestion,
         {
+          id: res.message_id,
           role: "assistant",
           content: res.reply,
           language: res.language,
@@ -308,6 +311,14 @@ export default function ChatPage() {
             )}
             {m.role === "assistant" && m.language && (
               <span className="lang">langue détectée : {LANG_LABELS[m.language] ?? m.language}</span>
+            )}
+            {canJudge(m) && !localOnly && (
+              <MessageFeedback
+                key={m.id}
+                messageId={m.id!}
+                value={m.feedback}
+                onChange={(value) => setMessages((current) => withFeedback(current, m.id!, value))}
+              />
             )}
           </div>
         ))}

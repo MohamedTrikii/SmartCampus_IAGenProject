@@ -150,6 +150,7 @@ class ChatPendingActionOut(BaseModel):
 
 class ChatOut(BaseModel):
     conversation_id: uuid.UUID
+    message_id: uuid.UUID  # réponse enregistrée : permet de donner un avis (SA-58)
     reply: str
     language: str
     # présent seulement si la réponse cite des documents officiels (SA-100) : contrat inchangé sinon
@@ -199,6 +200,7 @@ class MessageOut(ORM):
     content: str
     language: str | None
     created_at: datetime
+    feedback: str | None = None  # avis du candidat : up | down
 
 
 class DocumentIndexingOut(ORM):

@@ -12,6 +12,7 @@ from app.api import (
     routes_chat,
     routes_documents,
     routes_equivalences,
+    routes_feedback,
     routes_interviews,
     routes_notifications,
     routes_oauth,
@@ -58,6 +59,8 @@ app.include_router(routes_auth.router, prefix=API_PREFIX)
 app.include_router(routes_oauth.router, prefix=API_PREFIX)
 app.include_router(routes_catalog.router, prefix=API_PREFIX)
 app.include_router(routes_chat.router, prefix=API_PREFIX)
+app.include_router(routes_feedback.router, prefix=API_PREFIX)
+app.include_router(routes_feedback.admin_router, prefix=API_PREFIX)
 app.include_router(routes_voice.router, prefix=API_PREFIX)
 app.include_router(routes_admin.router, prefix=API_PREFIX)
 app.include_router(routes_rules.router, prefix=API_PREFIX)

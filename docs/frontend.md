@@ -32,6 +32,7 @@ page déborde (voir `tests-parcours.md`). Un nouvel écran ajouté dans `navigat
 | `/gestion/catalogue` | SA-96 | Ibrahim | admin, responsables académiques IIT / ISB, direction |
 | `/gestion/regles` | SA-87 | Mohamed | admin, responsables académiques IIT / ISB, direction (routes `/rules`) |
 | `/gestion/dossiers` | SA-97 | Ibrahim | admin, responsables académiques, responsable entretien, direction |
+| `/gestion/avis` | SA-58 | Mohamed | admin (route `/admin/chat-feedback`) |
 
 Les groupes de rôles de `roles.ts` suivent les contrôles des routes du backend. La garde du frontend sert
 seulement le confort d'affichage : **la règle qui fait foi reste celle du backend**, qui refuse toute requête

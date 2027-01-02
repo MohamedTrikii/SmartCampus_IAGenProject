@@ -36,7 +36,7 @@ def test_agent_calls_a_tool_then_answers(client, session_id, db):
                           LLMResult("La prépa de l'IIT dure 2 ans.", "qwen", 1100)))
     r = send(client, session_id, "quelle prépa avez-vous ?")
     assert r.status_code == 200 and r.json()["reply"] == "La prépa de l'IIT dure 2 ans."
-    assert set(r.json()) == {"conversation_id", "reply", "language"}  # contrat de l'API inchangé
+    assert set(r.json()) == {"conversation_id", "message_id", "reply", "language"}  # contrat de l'API inchangé
 
     messages, tools = llm.calls[0]
     assert "search_programs" in {t["function"]["name"] for t in tools}

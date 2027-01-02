@@ -21,6 +21,8 @@ export const ROLE_GROUPS = {
   staff: ["academic_iit", "academic_isb", "interviewer", "direction", "admin"],
   /** documents officiels : dépôt et suivi (routes_documents) */
   documents: ["admin"],
+  /** avis des candidats sur les réponses du chat (routes_feedback) */
+  feedback: ["admin"],
   /** catalogue : consultation et corrections (routes_catalog EDITORS, routes_admin Viewer) */
   catalogue: ["admin", "academic_iit", "academic_isb", "direction"],
   /** dossiers des candidats : équivalences, entretiens, préinscriptions */
