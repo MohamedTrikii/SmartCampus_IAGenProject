@@ -259,6 +259,9 @@ class Message(Base):
     model: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
+    feedback: Mapped[str | None] = mapped_column(String(4))  # avis du candidat : up | down
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
 

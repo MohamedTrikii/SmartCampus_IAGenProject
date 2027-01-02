@@ -149,6 +149,8 @@ sequenceDiagram
 - `python -m scripts.purge_sessions` (lancé **une fois par jour** par le service `scheduler`) supprime les
   sessions **expirées et non rattachées à un compte**, avec leurs conversations et messages (`--dry-run`
   pour un rapport sans suppression).
+- L'avis 👍 / 👎 est gardé avec le message : il disparaît avec la conversation purgée. L'administrateur lit la question
+  et la réponse (`/gestion/avis`), jamais l'auteur ; emails et longs numéros sont masqués.
 - Une session rattachée à un compte (inscription ou connexion) n'est **jamais** purgée : l'historique
   appartient alors au candidat identifié et suit son compte sur tous ses appareils.
 - **Historique dans le navigateur (SA-81)** : le frontend garde aussi une copie des discussions dans le

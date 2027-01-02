@@ -48,3 +48,21 @@ test("responsable → document → indexation → réponse du chat avec sa sourc
     await expect(answer.getByLabel("Sources officielles")).toHaveCount(0);
   });
 });
+
+test("avis : le candidat signale une mauvaise réponse, l'administrateur la relit", async ({ page, browser }) => {
+  await page.goto("/");
+  const answer = await ask(page, "Question fictive pour donner un avis");
+  const bad = answer.getByRole("button", { name: "Réponse fausse ou inutile" });
+  await bad.click();
+  await expect(bad).toHaveAttribute("aria-pressed", "true");
+  await expect(answer.getByRole("status")).toContainText("Merci");
+  await page.reload(); // l'avis est gardé par le serveur
+  await expect(page.getByRole("button", { name: "Réponse fausse ou inutile" })).toHaveAttribute("aria-pressed", "true");
+
+  const admin = await openAs(browser, ADMIN);
+  await admin.goto("/gestion/avis");
+  await expect(admin.getByRole("listitem").filter({ hasText: "Question fictive pour donner un avis" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Réponse fausse ou inutile" }).click();
+  await expect(page.getByText("Avis retiré.")).toBeVisible();
+});

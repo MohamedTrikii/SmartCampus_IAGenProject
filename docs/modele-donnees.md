@@ -20,6 +20,8 @@ Migrations Alembic (`backend/alembic/versions/`) :
 | `0011` | sessions d'entretien interactif (`interview_sessions`) et rapports de compétences (`competency_reports`) |
 | `0012` | suivi de l'indexation des documents officiels |
 | `0013` | brouillon de préinscription : consentement à la sauvegarde et informations académiques du dossier |
+| `0014` | adresse email vérifiée et version des jetons (`users`) |
+| `0015` | avis du candidat sur une réponse du chat (`messages.feedback`, `feedback_at`) |
 
 Conventions : clés UUID pour les entités exposées à l'API (utilisateurs, sessions, conversations, messages,
 dossiers), entiers pour les référentiels ; dates `timestamp with time zone` (UTC) ; **toutes les contraintes
@@ -125,6 +127,8 @@ classDiagram
       input_mode : text|audio
       latency_ms
       model
+      feedback : up|down
+      feedback_at
     }
     class OfficialDocument {
       title

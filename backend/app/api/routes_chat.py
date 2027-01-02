@@ -441,10 +441,11 @@ def send_message(
         db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message,
                        language=language, input_mode=payload.input_mode))
         db.flush()
-        db.add(Message(conversation_id=conversation.id, role=MessageRole.assistant, content=reply,
-                       language=language, model="jev", latency_ms=0))
+        answer = Message(conversation_id=conversation.id, role=MessageRole.assistant, content=reply,
+                         language=language, model="jev", latency_ms=0)
+        db.add(answer)
         db.commit()
-        return ChatOut(conversation_id=conversation.id, reply=reply, language=language)
+        return ChatOut(conversation_id=conversation.id, message_id=answer.id, reply=reply, language=language)
 
     context = ToolContext(db=db, user=identity.user, session=identity.session, conversation=conversation, llm=llm)
     executor = REGISTRY.executor(context) if settings.agent_enabled else NoTools()
@@ -496,19 +497,12 @@ def send_message(
     db.add(Message(conversation_id=conversation.id, role=MessageRole.user, content=payload.message, language=language,
                    input_mode=payload.input_mode))
     db.flush()  # garantit l'ordre user < assistant
-    db.add(
-        Message(
-            conversation_id=conversation.id,
-            role=MessageRole.assistant,
-            content=reply,
-            language=language,
-            model=result.model,
-            latency_ms=result.latency_ms,
-        )
-    )
+    answer = Message(conversation_id=conversation.id, role=MessageRole.assistant, content=reply, language=language,
+                     model=result.model, latency_ms=result.latency_ms)
+    db.add(answer)
     db.commit()
-    return ChatOut(conversation_id=conversation.id, reply=reply, language=language, sources=sources,
-                   login_required=demarche, pending_action=pending_out)
+    return ChatOut(conversation_id=conversation.id, message_id=answer.id, reply=reply, language=language,
+                   sources=sources, login_required=demarche, pending_action=pending_out)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

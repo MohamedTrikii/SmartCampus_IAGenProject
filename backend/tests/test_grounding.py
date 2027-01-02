@@ -50,7 +50,7 @@ def test_chat_hides_an_invented_fee_and_keeps_the_catalogue_one(client, session_
     use(ScriptedLLM(LLMResult("La licence coûte 98765 DT.", "qwen", 1)))
     r = send(client, session_id, "Combien coûte la licence ?")
     assert "98765" not in r.json()["reply"] and r.json()["reply"].endswith(NOTES["fr"])
-    assert set(r.json()) == {"conversation_id", "reply", "language"}  # contrat de l'API inchangé
+    assert set(r.json()) == {"conversation_id", "message_id", "reply", "language"}  # contrat de l'API inchangé
     history = client.get(f"/api/v1/chat/conversations/{r.json()['conversation_id']}/messages",
                          headers={"X-Session-Id": session_id}).json()
     assert "98765" not in json.dumps(history)  # ni affiché, ni enregistré

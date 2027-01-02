@@ -17,8 +17,11 @@ export type ChatSource = {
   /** page ou PDF du site officiel ; absent pour un PDF déposé par l'administration */
   url?: string | null;
 };
+/** avis du candidat sur une réponse */
+export type Feedback = "up" | "down";
 export type ChatReply = {
   conversation_id: string;
+  message_id?: string;
   reply: string;
   language: string;
   sources?: ChatSource[];
@@ -39,6 +42,7 @@ export type ChatMessage = {
   loginRequired?: string;
   /** gardé sur l'appareil (SA-83) : action à confirmer avant cette date (ISO 8601) */
   pendingAction?: { name: string; expiresAt: string };
+  feedback?: Feedback | null;
 };
 export type Conversation = {
   id: string;
@@ -154,6 +158,12 @@ function storedSession(): string | null {
   return window.localStorage.getItem(SESSION_KEY);
 }
 
+/** Session actuelle, sans en créer une : une réponse d'une autre session ne pourrait pas être jugée. */
+function sessionHeader(): Record<string, string> {
+  const session = storedSession();
+  return session ? { "X-Session-Id": session } : {};
+}
+
 export async function getSessionId(forceNew = false): Promise<string> {
   if (!forceNew) {
     const existing = storedSession();
@@ -203,6 +213,14 @@ export async function sendMessage(
     }
   });
 }
+
+/** Avis sur une réponse ; null le retire. */
+export const sendFeedback = (messageId: string, value: Feedback | null) =>
+  request<{ message_id: string; feedback: Feedback | null }>(
+    `/chat/messages/${messageId}/feedback`,
+    { method: "PUT", headers: sessionHeader(), body: JSON.stringify({ value }) },
+    true,
+  );
 
 /** Le message vocal est-il activé sur ce serveur ? */
 export const voiceStatus = () => request<{ enabled: boolean; max_seconds: number }>("/chat/audio");
