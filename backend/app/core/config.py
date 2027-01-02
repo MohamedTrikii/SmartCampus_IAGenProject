@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:7b-instruct"
     llm_temperature: float = 0.3
     llm_timeout_s: float = 120.0
+    llm_max_tokens: int = 2000  # longueur maximale d'une réponse : un modèle qui boucle s'arrête
+    chat_max_tokens: int = 600  # idem pour une réponse du chat
+    # question en tunisien, en Arabizi ou en arabe : fr = réponse en français (les petits modèles écrivent mal le
+    # dialecte, mesuré le 01/01/2027) ; same = réponse dans la langue du candidat, pour un modèle qui la maîtrise
+    chat_dialect_reply: Literal["fr", "same"] = "fr"
     rag_embedding_model: str = "intfloat/multilingual-e5-base"
     rag_corpus: str = "iit"
     rag_top_k: int = 20
@@ -47,10 +52,14 @@ class Settings(BaseSettings):
     rag_query_rewrite: bool = True
     # tunisien et Arabizi : llm = reformulation par le modèle ; lexique = traduction mot à mot (app/llm/derja.py), sans
     # appel au LLM, et sens des mots donné au modèle du chat. À départager par l'essai Kaggle (docs/dialecte.md)
-    dialect_mode: Literal["llm", "lexique"] = "llm"
+    dialect_mode: Literal["llm", "lexique"] = "lexique"
     # chat (SA-100) : extraits officiels cherchés avant l'appel du LLM, car un modèle de 3B n'appelle presque jamais
     # l'outil search_documents de lui-même ; RAG_PRESEARCH=false = l'agent ne consulte les documents que par l'outil
     rag_presearch: bool = True
+    # question d'information : réponse directe avec ces extraits, sans outils (app/services/direct_answer.py)
+    chat_direct_answers: bool = True
+    rag_answer_passages: int = 8
+    rag_answer_chars: int = 10000  # texte officiel donné au modèle, en tout
     rag_tool_excerpt_chars: int = 700  # longueur d'un extrait renvoyé à l'agent
     rag_prompt_max_tokens: int = 6000
     rag_history_turns: int = 4

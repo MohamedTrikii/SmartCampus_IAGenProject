@@ -34,7 +34,7 @@ def send(client, session_id, message, conversation_id=None):
 def test_agent_calls_a_tool_then_answers(client, session_id, db):
     llm = use(ScriptedLLM(LLMResult("", "qwen", 900, [ToolCall("c1", "search_programs", {"level": "prepa"})]),
                           LLMResult("La prépa de l'IIT dure 2 ans.", "qwen", 1100)))
-    r = send(client, session_id, "chnowa el prepa eli 3andkom ?")
+    r = send(client, session_id, "quelle prépa avez-vous ?")
     assert r.status_code == 200 and r.json()["reply"] == "La prépa de l'IIT dure 2 ans."
     assert set(r.json()) == {"conversation_id", "reply", "language"}  # contrat de l'API inchangé
 
@@ -44,7 +44,7 @@ def test_agent_calls_a_tool_then_answers(client, session_id, db):
     assert '"IIT-PREPA"' in llm.calls[1][0][-1]["content"]  # résultat de l'outil renvoyé au LLM
     # seuls le message du candidat et la réponse finale sont enregistrés, avec la latence totale
     saved = db.scalars(select(Message).order_by(Message.created_at)).all()
-    assert [(m.role.value, m.content) for m in saved] == [("user", "chnowa el prepa eli 3andkom ?"),
+    assert [(m.role.value, m.content) for m in saved] == [("user", "quelle prépa avez-vous ?"),
                                                           ("assistant", "La prépa de l'IIT dure 2 ans.")]
     assert saved[1].latency_ms == 2000 and saved[1].model == "qwen"
 

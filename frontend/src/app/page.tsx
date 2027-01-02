@@ -138,6 +138,12 @@ export default function ChatPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading, failed]);
 
+  // texte écrit avant la fin du chargement (connexion lente) : sans cela, « Envoyer » reste grisé
+  useEffect(() => {
+    const typed = inputRef.current?.value;
+    if (typed) setInput((current) => current || typed);
+  }, []);
+
   // le champ grandit avec le texte : une transcription se relit en entier (hauteur maximale dans globals.css)
   useEffect(() => {
     const field = inputRef.current;

@@ -281,3 +281,61 @@ Ce que le contrôle ne voit pas :
 avec ou sans réponse : `RAG_MIN_SCORE=0.65` ne rejette rien. Avec un seuil de 0,82 appliqué aux seules questions sans
 vocabulaire d'études, 14 questions hors sujet sur 20 sont écartées, mais 3 bonnes questions sur 20 sont perdues (« Où êtes-vous
 situés ? ») et aucune des 24 questions sur les études sans réponse dans les documents n'est détectée.
+
+## 11. Réponse directe aux questions d'information (SA-58)
+
+### Le problème mesuré
+
+Essai avec le vrai `qwen2.5:3b` sur Kaggle (118 questions, 01/01/2027) : bonnes réponses 14/29 en
+français, 5/40 en tunisien, 7/40 en Arabizi. Le prompt contenait le catalogue entier, trois guides et tous les outils ; chaque extrait
+était coupé à 700 caractères, souvent avant la réponse.
+
+### Ce qui change
+
+1. Une question d'information (`wants_information`) ne passe plus par l'agent : consigne courte en français, extraits
+   officiels entiers, seulement les formations du catalogue dont parle la question.
+2. Une question courte qui suit (« et combien ça coûte ? ») est cherchée avec la question précédente.
+3. Texte vide, en boucle ou dans une autre écriture : deuxième essai, puis citation du passage officiel le plus proche.
+4. La réponse a une longueur maximale (`CHAT_MAX_TOKENS`).
+
+Présence de la réponse attendue dans le texte donné au modèle (97 questions, vrai encodeur E5, sans LLM) :
+
+| Extraits donnés | Réponse présente |
+|---|---:|
+| 5 coupés à 700 caractères (avant) | 53 / 97 |
+| 5 entiers | 74 / 97 |
+| 8, 8 000 caractères en tout | 80 / 97 |
+| 8 + voisins courts + doublons à 0,98, 8 000 caractères | 89 / 97 |
+| idem, 10 000 caractères (**retenu**) | 91 / 97 |
+
+- **Voisins** (`with_neighbours`) : un passage de moins de 1 000 caractères est complété par les morceaux courts d'avant et
+  d'après dans la même page. Exemple : la liste des types de bourses était dans un morceau séparé de son titre, jamais trouvé.
+- **Doublons** : à 0,95 de ressemblance, un passage différent de la même page était supprimé ; le seuil est 0,98.
+- **Mesurés sans gain, non retenus** : recherche par mots (BM25) combinée à E5 (80 à 82 / 97) ; titre de la page ajouté au
+  texte encodé (rien de plus avec les voisins, et il faudrait tout réindexer).
+
+Ces réglages ont été choisis sur ces mêmes 97 questions : sur des questions nouvelles, le gain peut être plus faible.
+
+C'est un maximum : le modèle peut encore mal lire un extrait.
+
+### Réponses du vrai modèle
+
+`qwen2.5:3b` sauf mention, mêmes questions, Kaggle (GPU), 02/01/2027, **avant** les voisins et les doublons à 0,98 (mesure suivante à faire) :
+
+| Version | Français | Tunisien | Arabizi | Erreurs | Attente max |
+|---|---:|---:|---:|---:|---:|
+| Agent seul (avant) | 14 / 29 | 5 / 40 | 7 / 40 | 14 | 303 s |
+| Réponse directe, `DIALECT_MODE=llm` | 24 / 29 | 17 / 40 | 17 / 40 | 0 | 15 s |
+| Réponse directe, `DIALECT_MODE=lexique` | 24 / 29 | 20 / 40 | 23 / 40 | 0 | 15 s |
+| `qwen2.5:7b-instruct`, réponse directe, `llm` | 27 / 29 | 20 / 40 | 21 / 40 | 0 | 16 s |
+| `qwen2.5:7b-instruct`, réponse directe, `lexique` | **27 / 29** | **30 / 40** | **30 / 40** | 0 | 17 s |
+
+Une réponse est comptée juste si elle contient les faits attendus (recherche de mots). Les autres ne sont pas toutes de simples
+« je ne sais pas » : certaines sont **fausses** (question en dialecte mal comprise, information d'une autre école).
+
+| Variable | Défaut | Rôle |
+|---|---:|---|
+| `CHAT_DIRECT_ANSWERS` | `true` | `false` = toutes les questions passent par l'agent |
+| `RAG_ANSWER_PASSAGES` | `8` | Nombre d'extraits donnés au modèle |
+| `RAG_ANSWER_CHARS` | `10000` | Texte officiel total ; environ 3 500 tokens, donc fenêtre de 8192 conseillée (`OLLAMA_CONTEXT_LENGTH`) |
+| `CHAT_MAX_TOKENS` | `600` | Longueur maximale d'une réponse |

@@ -29,3 +29,15 @@ test("une adresse inconnue affiche une page en français", async ({ page }) => {
   await page.goto("/page-inexistante");
   await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
 });
+
+test("chat : un message écrit avant la fin du chargement peut être envoyé", async ({ page }) => {
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/_next/static/**/*.js", async (route) => { await loaded; await route.continue(); });
+  await page.goto("/", { waitUntil: "commit" });
+  const field = page.getByLabel("Message", { exact: true });
+  await field.fill("Bonjour, quelles licences proposez-vous ?");
+  release();
+  await expect(page.getByRole("button", { name: "Envoyer" })).toBeEnabled();
+  await expect(field).toHaveValue("Bonjour, quelles licences proposez-vous ?");
+});

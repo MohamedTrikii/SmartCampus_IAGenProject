@@ -82,6 +82,8 @@ class SimulatedLLM(LLMClient):
 
     def chat(self, messages, tools=None, temperature=None):
         system = messages[0]["content"] if messages[0]["role"] == "system" else ""
+        if direct := re.search(r"EXTRAITS OFFICIELS\n\[(\d+)\] [^\n]*\n([^\n]+)", system):
+            return LLMResult(f"D'après le document officiel : {direct[2][:700]} [{direct[1]}]", "simulé", 0)
         if PRESEARCH_HEADER in system:
             block = system.split(PRESEARCH_HEADER + "\n", 1)[1].split("\n", 1)[0]
             first = json.loads(block)["extraits"][0]

@@ -3,12 +3,12 @@
 import hashlib
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import lru_cache
 from math import sqrt
 
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, cast, func, or_, select, tuple_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,12 @@ from app.db.models import OfficialDocument, RagChunk
 from app.domain.schools import from_another_school, named_schools, sites_to_ignore
 
 log = logging.getLogger("smartcampus.rag.search")
+
+# deux passages presque identiques ; à 0,95 un passage différent de la même page était supprimé (SA-58)
+DUPLICATE_SIMILARITY = 0.98
+# un passage plus court est complété par ses voisins courts de la même page : la réponse est souvent dans le morceau
+# d'à côté (liste séparée de son titre, frais séparés du nom de la formation)
+NEIGHBOUR_MAX_CHARS = 1000
 
 
 class SemanticSearchUnavailable(Exception):
@@ -35,6 +41,7 @@ class SearchPassage:
     score: float
     embedding: list[float]
     url: str | None = None
+    index: int | None = None  # position du passage dans son document
 
 
 def _normalized_text(text: str) -> str:
@@ -140,6 +147,46 @@ class SemanticSearchService:
     def _fetch_candidates(self, vector: list[float], ignored_sites: list[str]):
         return self.db.execute(self.candidate_statement(vector, ignored_sites)).all()
 
+    def _fetch_neighbours(self, keys: set[tuple[str, int]]):
+        """Passages (document, position) du corpus ; le document est déjà vérifié par `candidate_statement`."""
+        return self.db.scalars(select(RagChunk).where(
+            RagChunk.corpus == settings.rag_corpus,
+            tuple_(RagChunk.document_id, RagChunk.chunk_index).in_(keys))).all()
+
+    def with_neighbours(self, passages: list[SearchPassage]) -> list[SearchPassage]:
+        """Ajoute au texte des passages courts celui des voisins courts ; un voisin n'est donné qu'une fois."""
+        short = [p for p in passages if p.index is not None and len(p.text) < NEIGHBOUR_MAX_CHARS]
+        if not short:
+            return passages
+        try:
+            rows = self._fetch_neighbours({(p.document_id, p.index + step) for p in short for step in (-1, 1)})
+        except SQLAlchemyError as exc:
+            log.error("Échec d'accès à la base vectorielle (%s)", type(exc).__name__)
+            raise SemanticSearchUnavailable("La recherche documentaire est temporairement indisponible.") from exc
+        now = datetime.now(timezone.utc)
+        around = {}
+        for chunk in rows:
+            metadata = chunk.chunk_metadata or {}
+            hidden = (metadata.get("status") not in (None, "published") or metadata.get("archived")
+                      or metadata.get("deleted") or _is_expired(metadata.get("expires_at"), now))
+            if not hidden and len(chunk.content_text) < NEIGHBOUR_MAX_CHARS:
+                around[(chunk.document_id, chunk.chunk_index)] = chunk
+        given: set[str] = set()
+        completed = []
+        for passage in passages:
+            if passage.chunk_id in given:
+                continue
+            given.add(passage.chunk_id)
+            texts = [passage.text]
+            if passage in short:
+                for step in (-1, 1):
+                    chunk = around.get((passage.document_id, passage.index + step))
+                    if chunk is not None and chunk.chunk_id not in given:
+                        given.add(chunk.chunk_id)
+                        texts.insert(0 if step < 0 else len(texts), chunk.content_text)
+            completed.append(replace(passage, text="\n".join(texts)))
+        return completed
+
     def search(self, question: str, *, limit: int | None = None) -> list[SearchPassage]:
         vector = self._embed_query(question)
         try:
@@ -166,6 +213,7 @@ class SemanticSearchService:
                     score=float(score),
                     embedding=[float(value) for value in chunk.embedding],
                     url=metadata.get("url"),
+                    index=chunk.chunk_index,
                 )
             )
 
@@ -180,7 +228,7 @@ class SemanticSearchService:
             if digest in seen_hashes:
                 continue
             duplicate = any(
-                _cosine(passage.embedding, kept.embedding) > 0.95
+                _cosine(passage.embedding, kept.embedding) > DUPLICATE_SIMILARITY
                 or (
                     passage.document_id == kept.document_id
                     and (

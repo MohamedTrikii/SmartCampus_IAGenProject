@@ -18,6 +18,8 @@ services:
     image: ollama/ollama:latest
     ports: ["11434:11434"]
     volumes: [ollama:/root/.ollama]
+    environment:
+      OLLAMA_CONTEXT_LENGTH: 8192  # sans ce réglage, Ollama peut couper les extraits officiels donnés au modèle
     # GPU NVIDIA : ajouter -f docker-compose.gpu.yml (voir ce fichier)
 
   backend:

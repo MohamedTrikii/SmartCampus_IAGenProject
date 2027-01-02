@@ -14,7 +14,7 @@ Qui voit quoi :
 import logging
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -23,12 +23,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.agent.account import login_note, login_required
-from app.agent.graph import NoTools, run_agent
+from app.agent.graph import AgentResult, NoTools, run_agent
 from app.agent.prompts import agent_instructions
 from app.agent.registry import RegistryExecutor, ToolContext
 from app.agent.security import PENDING_KEY, PENDING_MINUTES, new_pending, resolve_pending
 from app.agent.tools import REGISTRY
-from app.agent.tools.documents import presearch_block
+from app.agent.tools import documents
+from app.agent.tools.interview import INTERVIEW_SESSION_KEY
 from app.api.deps import CurrentUser, DbDep, OptionalUser, OptionalVisitor
 from app.api.routes_auth import new_visitor_session
 from app.api.routes_rules import active_rules
@@ -50,10 +51,12 @@ from app.db.models import Conversation, Message, MessageRole, OfficialDocument, 
 from app.db.models_rules import RuleKind
 from app.domain.grounding import check_reply
 from app.domain.rules import describe_rule
-from app.llm.client import SYSTEM_PROMPT, LLMClient, LLMUnavailable, get_llm
+from app.llm.client import SYSTEM_PROMPT, LLMBadOutput, LLMClient, LLMUnavailable, get_llm
 from app.llm.derja import vocabulary_note
 from app.llm.language import detect_language
-from app.services.rag_answer import RagAnswerService
+from app.llm.quality import is_broken
+from app.services import direct_answer
+from app.services.rag_answer import RagAnswerService, search_query
 from app.services.semantic_search import SemanticSearchService, SemanticSearchUnavailable
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -65,6 +68,25 @@ LANG_HINT = {
     "tn": "The candidate is writing in Tunisian dialect using Arabic letters: respond in Tunisian dialect.",
     "arabizi": "The candidate is writing in Tunisian Arabizi using Latin letters and digits 3, 7, 9, 5: respond in Arabizi.",
 }
+# CHAT_DIALECT_REPLY=fr : on comprend le dialecte, on répond en français. Textes fixes, à relire par l'équipe.
+FRENCH_REPLY_HINT = ("The candidate is not writing in French, but reads it: respond in simple, correct FRENCH only. "
+                     "Never write in Tunisian dialect, Arabizi or Arabic.")
+FRENCH_REPLY_NOTE = {
+    "tn": "تنجم تكتب بالتونسي، أما نجاوبك بالفرنسية باش تكون المعلومة دقيقة.",
+    "arabizi": "Tnajem tekteb bel tounsi, ama njewbek bel français bech tkoun el ma3louma s7i7a.",
+    "ar": "يمكنك الكتابة بالعربية، وأجيبك بالفرنسية حتى تكون المعلومة دقيقة.",
+}
+
+
+def _without_note(text: str) -> str:
+    """Le modèle ne relit pas la phrase en dialecte : il continuerait dans cette langue."""
+    for note in FRENCH_REPLY_NOTE.values():
+        text = text.removesuffix("\n\n" + note)
+    return text
+
+
+NO_ANSWER = ("Je n'ai pas réussi à répondre correctement à ce message. Pouvez-vous le reformuler, si possible en "
+             "français ? Vous pouvez aussi contacter le service des inscriptions.")
 
 
 @dataclass
@@ -193,16 +215,60 @@ def _answer(db, llm: LLMClient, system_parts: list[str], conversation_messages: 
     def messages(parts):
         return [{"role": "system", "content": "\n".join(p for p in parts if p)}, *conversation_messages]
 
+    result = None
     try:
-        return run_agent(llm, messages(system_parts), executor, settings.agent_max_steps)
+        result = run_agent(llm, messages(system_parts), executor, settings.agent_max_steps)
+        if result.pending_action or not is_broken(result.reply):
+            return result
+        log.warning("texte sans suite ou en boucle : nouvel essai sans outils")
     except LLMUnavailable as exc:
-        if not (with_tools and exc.status_code == 400):
+        if not isinstance(exc, LLMBadOutput) and not (with_tools and exc.status_code == 400):
             raise _llm_down(db, exc)
-        log.warning("le modèle refuse les outils (%s) : réponse sans outils", exc)
+        log.warning("le modèle refuse ou rate les outils (%s) : réponse sans outils", exc)
     try:
-        return run_agent(llm, messages([p for p in system_parts if p != agent_instructions()]), NoTools())
+        retry = run_agent(llm, messages([p for p in system_parts if p != agent_instructions()]), NoTools())
+        if not is_broken(retry.reply):
+            # ce que les outils ont donné au premier essai reste dans le contrôle des chiffres et dans le journal
+            return retry if result is None else replace(retry, tool_calls=result.tool_calls)
+    except LLMBadOutput as exc:
+        log.warning("réponse inutilisable du modèle (%s)", exc)
     except LLMUnavailable as exc:
         raise _llm_down(db, exc)
+    return AgentResult(NO_ANSWER, settings.llm_model, 0, tool_calls=result.tool_calls if result else [])
+
+
+def _agent_answer(db, context: ToolContext, llm: LLMClient, executor, with_tools: bool, message: str, french: str,
+                  history: list[dict], action_note: str, demarche: str | None, language: str,
+                  reply_language: str) -> AgentResult:
+    """Démarche, orientation personnelle, entretien ou conversation : l'agent et ses outils."""
+    # extraits des documents officiels cherchés avant la réponse (SA-100) ; vide si rien ne correspond
+    documents_part = documents.presearch_block(context, message, llm, query=french) if with_tools else ""
+    translation = f"The candidate's message in French (automatic translation): {french}" if french != message else ""
+    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db), documents_part,
+                    agent_instructions() if with_tools else "", action_note, login_note(demarche),
+                    vocabulary_note(message) if settings.dialect_mode == "lexique" else "", translation,
+                    LANG_HINT[language] if reply_language == language else FRENCH_REPLY_HINT]
+    return _answer(db, llm, system_parts, [*history, {"role": "user", "content": message}], executor, with_tools)
+
+
+def _direct_answer(context: ToolContext, llm: LLMClient, message: str, french: str, history: list[dict],
+                   language: str) -> AgentResult | None:
+    """Question d'information : réponse tirée des extraits officiels, sans outils (app/services/direct_answer.py).
+    None si aucun passage ne correspond ou si la recherche est en panne : l'agent répond alors comme avant."""
+    query = direct_answer.with_context(french, history).strip()[:300]
+    try:
+        search = documents.make_search(context.db)
+        passages = search.with_neighbours(search.search(query, limit=settings.rag_answer_passages))
+    except SemanticSearchUnavailable:
+        return None
+    if not passages:
+        return None
+    note = "" if language == "fr" else f"\nException à la langue : {LANG_HINT[language]}"
+    answer = direct_answer.answer_directly(context.db, llm, message=message, french=french, query=query,
+                                           history=history, passages=passages, language_note=note)
+    context.sources = list(enumerate(answer.passages, 1))
+    return AgentResult(answer.reply, answer.model, answer.latency_ms,
+                       messages=[*answer.messages, {"role": "assistant", "content": answer.reply}])
 
 
 def _public_url(url: str | None) -> str | None:
@@ -348,22 +414,33 @@ def send_message(
     action_note = _pending_action_note(conversation, executor, payload.message)
     # connexion progressive (SA-84) : un visiteur qui veut commencer une démarche est invité à se connecter
     demarche = login_required(payload.message, identity.user)
-    history_messages = [{"role": m.role.value, "content": m.content} for m in history]
-    # extraits des documents officiels cherchés avant la réponse (SA-100) ; vide si rien ne correspond
-    documents_part = presearch_block(context, payload.message, llm) if with_tools else ""
-    system_parts = [SYSTEM_PROMPT, official_context(db), rules_context(db), documents_part,
-                    agent_instructions() if with_tools else "", action_note, login_note(demarche),
-                    vocabulary_note(payload.message) if settings.dialect_mode == "lexique" else "", LANG_HINT[language]]
-    result = _answer(db, llm, system_parts, [*history_messages, {"role": "user", "content": payload.message}],
-                     executor, with_tools)
+    history_messages = [{"role": m.role.value, "content": _without_note(m.content)} for m in history]
+    llm = llm.limited(settings.chat_max_tokens) if isinstance(llm, LLMClient) else llm
+    reply_language = language if settings.chat_dialect_reply == "same" else "fr"
+    searching = (with_tools and settings.rag_presearch and REGISTRY.enabled(REGISTRY.tools["search_documents"])
+                 and len(payload.message.split()) >= documents.PRESEARCH_MIN_WORDS)
+    french = search_query(payload.message, llm) if searching else payload.message
+    result = None
+    if (searching and settings.chat_direct_answers and not action_note
+            and INTERVIEW_SESSION_KEY not in (conversation.memory or {})
+            and direct_answer.wants_information(payload.message, french)):
+        try:
+            result = _direct_answer(context, llm, payload.message, french, history_messages, reply_language)
+        except LLMUnavailable as exc:
+            raise _llm_down(db, exc)
+    if result is None:
+        result = _agent_answer(db, context, llm, executor, with_tools, payload.message, french, history_messages,
+                               action_note, demarche, language, reply_language)
     if result.tool_calls:
         log.info("conversation %s : outils %s", conversation.id, [c["name"] for c in result.tool_calls])
     reply, sources = cited_sources(result.reply, context.sources)
     if not result.pending_action:  # la question de confirmation est écrite par le backend, pas par le modèle
-        checked = check_reply(reply, result.messages[:-1], language)
+        checked = check_reply(reply, result.messages[:-1], reply_language)
         reply = checked.text
         if checked.removed:
             log.warning("%d chiffre(s) absent(s) des sources retiré(s) de la réponse", len(checked.removed))
+        if reply_language != language and not history:  # expliqué une fois, au début de la conversation
+            reply += "\n\n" + FRENCH_REPLY_NOTE[language]
     add_document_urls(db, sources)
     pending_out = None
     if result.pending_action:
